@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 requireLogin(ROLE_CUSTOMER);
+require_once __DIR__.'/../includes/work_day_view.php';
 require_once __DIR__ . '/../includes/classes/AppointmentValidator.php';
 require_once __DIR__ . '/../includes/booking_cancellation_view.php';
 require_once __DIR__ . '/../includes/classes/SpecificQuoteAccountabilityService.php';
@@ -210,7 +211,11 @@ include __DIR__ . '/../includes/header.php';
           <td>₱<?= number_format((float)$oq['labor_subtotal'], 2) ?></td>
           <td>₱<?= number_format((float)$oq['materials_subtotal'], 2) ?></td>
           <td><strong>₱<?= number_format((float)$oq['total_amount'], 2) ?></strong><?php if ($isLowest): ?><div><span class="badge badge-success" style="font-size:.68rem;">Lowest total</span></div><?php endif; ?></td>
-          <td><?= e(date('M j, Y · g:i A', strtotime($oq['proposed_scheduled_at']))) ?></td>
+          <td>
+            <?php $offerDays=BookingWorkDays::rows($pdo,(int)$oq['booking_id'],(int)$oq['quotation_id']); ?>
+            <?= e(date('M j, Y · g:i A', strtotime($oq['proposed_scheduled_at']))) ?>
+            <?php if ($offerDays): ?><div><?= count($offerDays) ?> workdays · <?= round(array_sum(array_column($offerDays,'duration_minutes'))/60,2) ?> hours</div><?php endif ?>
+          </td>
           <td><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$oq['booking_id'] ?>#quotation-<?= (int)$oq['quotation_id'] ?>">Review &amp; Accept</a></td>
         </tr>
         <?php endforeach; ?>
@@ -272,6 +277,13 @@ include __DIR__ . '/../includes/header.php';
           <div class="history-schedule">
             <div style="font-size:0.875rem;font-weight:600;color:var(--text-primary);"><?= date('M d, Y', strtotime($b['scheduled_at'])) ?></div>
             <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;"><?= date('g:i A', strtotime($b['scheduled_at'])) ?></div>
+            <?php if ($b['booking_model']==='specific_quote'):
+                $projectDays=BookingWorkDays::rows($pdo,(int)$b['id'],$b['accepted_quotation_id']===null?null:(int)$b['accepted_quotation_id']);
+                if ($projectDays): ?>
+                  <details><summary><?= count($projectDays) ?> workdays · <?= count(array_filter(array_column($projectDays,'completed_at'))) ?> completed</summary>
+                    <?php showWorkDays($projectDays,'Project schedule',$b['status']==='cancelled'); ?>
+                  </details>
+            <?php endif; endif; ?>
           </div>
         </td>
         <td data-label="Status">

@@ -568,7 +568,7 @@ require_once __DIR__ . '/../includes/admin_section_nav.php';
     ? BASE_URL . '/quotation_requests.php?id=' . (int)$editing['booking_id']
     : BASE_URL . '/admin/bookings.php?q=' . (int)$editing['booking_id'];
 ?>
-<div class="card mb-3" style="border-color:var(--border-accent);">
+<div id="complaint-editor" class="card mb-3" style="border-color:var(--border-accent);">
   <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
     <div>
       <span class="section-eyebrow">Complaint &amp; Dispute Review</span>
@@ -909,7 +909,7 @@ require_once __DIR__ . '/../includes/admin_section_nav.php';
       </tr>
       <?php else: ?>
       <?php foreach ($reports as $report): ?>
-      <tr>
+      <tr id="report-<?= (int)$report['id'] ?>">
         <td>
           <div style="font-weight:700;">#<?= (int)$report['id'] ?></div>
           <div style="font-size:.75rem;color:var(--text-muted);"><?= date('M d, Y', strtotime($report['created_at'])) ?></div>

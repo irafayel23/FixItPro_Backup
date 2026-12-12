@@ -46,6 +46,7 @@ $embeddedChat = $chatModal && in_array($role, [ROLE_CUSTOMER, ROLE_WORKER], true
     <?php require_once __DIR__ . '/svg_icons.php'; ?>
     <?= $extraHead ?? '' ?>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/stitch_foundation.css?v=<?= filemtime(__DIR__.'/../assets/css/stitch_foundation.css') ?>">
+<script src="<?= BASE_URL ?>/assets/js/work_days.js?v=<?= filemtime(__DIR__.'/../assets/js/work_days.js') ?>"></script>
 </head>
 <body class="<?= ($embeddedTracking || $embeddedChat) ? 'tracking-embedded' . (!empty($reviewModal) ? ' review-embedded' : '') . ($embeddedChat ? ' chat-embedded' : '') : ($role ? 'has-sidebar has-mobile-nav' : '') ?>">
 

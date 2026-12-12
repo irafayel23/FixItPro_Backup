@@ -20,6 +20,7 @@ function getProfileShellScript() {
         .map(([, name, lat, lng]) => [name, [Number(lat), Number(lng)]]));
 
     return inline[1]
+        .replace(/const hasPrivateGeocoder = .*?;/, 'const hasPrivateGeocoder = true;')
         .replace('<?= json_encode(getBacolodBoundaryPolygon(), JSON_UNESCAPED_SLASHES) ?>', JSON.stringify(boundary))
         .replace('<?= json_encode(getBacolodLandDisplay(), JSON_UNESCAPED_SLASHES) ?>', JSON.stringify(land))
         .replace('<?= json_encode(getBacolodBarangayCoordinates(), JSON_UNESCAPED_SLASHES) ?>', JSON.stringify(barangays))

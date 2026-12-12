@@ -1,0 +1,19 @@
+.report-actions,.report-filters{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.report-filters{align-items:flex-end;gap:.85rem}
+.report-filters label{display:grid;gap:.35rem;flex:1 1 9rem;min-width:0;font-size:.86rem;font-weight:600}
+.report-filters label:first-of-type{flex-basis:13rem}
+.report-filters .report-check{display:flex;align-items:center;min-height:42px;flex:0 1 auto}
+.report-workspace .admin-metric-strip{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.report-workspace .report-text{white-space:normal;min-width:15rem;max-width:32rem;overflow-wrap:anywhere}
+.report-workspace .admin-bar-row{grid-template-columns:minmax(6rem,42%) 1fr auto}
+.report-workspace .admin-bars{max-height:24rem;overflow:auto}
+.report-workspace .admin-table-scroll+.report-actions:not(:empty){margin-top:1rem}
+.report-workspace .admin-report-caption{margin:.6rem 0}
+@media print{
+  .sidebar,.mobile-bottom-nav,.topbar,.report-actions,.report-filters button,.report-filters a,.report-workspace td:last-child,.report-workspace th:last-child{display:none!important}
+  .main-content{margin:0!important;padding:0!important}
+  .report-workspace .admin-table-scroll,.report-workspace .admin-bars{overflow:visible;max-height:none}
+  .report-workspace .table{min-width:0;font-size:9pt}
+  .report-workspace .table td{white-space:normal;min-width:0;overflow-wrap:anywhere}
+  .report-workspace tr{break-inside:avoid}
+}

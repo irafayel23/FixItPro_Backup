@@ -18,6 +18,19 @@ try {
     if (!$workerId || !$duration || !is_string($mode)) {
         throw new InvalidArgumentException('Choose a worker and a valid scheduling preference.');
     }
+    $days = BookingWorkDays::parse($_POST['work_days'] ?? null);
+    if ($days) {
+        $validator = new AppointmentValidator(getDB());
+        $errors = [];
+        foreach ($days as $day) {
+            $result = $validator->validateAppointment($workerId, $day['scheduled_at'], [
+                'context'=>'request', 'duration_minutes'=>$day['duration_minutes']
+            ]);
+            if (!$result['valid']) $errors[] = substr($day['scheduled_at'],0,10).' — '.$result['reason'];
+        }
+        echo json_encode(['success'=>!$errors, 'error'=>implode(' ', $errors)]);
+        exit;
+    }
     $preferredDate = $_POST['preferred_date'] ?? null;
     $preferredPeriod = $_POST['preferred_period'] ?? null;
     $requestedAt = $_POST['preferred_at'] ?? null;

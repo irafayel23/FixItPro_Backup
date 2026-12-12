@@ -43,6 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confi
 }
 
 $where = '1=1'; $params = [];
+$selectedBooking = filter_var($_GET['booking_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+if ($selectedBooking) {
+    $where .= ' AND b.id=?';
+    $params[] = $selectedBooking;
+}
 if ($statusFilter) {
     $where .= ' AND b.status=?';
     $params[] = $statusFilter;
@@ -275,7 +280,7 @@ include __DIR__ . '/../includes/header.php';
             $rawDuration = round((strtotime($b['completed_at']) - strtotime($b['started_at'])) / 3600, 2);
         }
       ?>
-      <tr>
+      <tr id="booking-<?= (int)$b['id'] ?>">
         <td style="color:var(--text-muted);font-size:.875rem;font-variant-numeric:tabular-nums">#<?= $b['id'] ?></td>
         <td><span style="display:inline-flex;align-items:center;gap:6px;"><?= getCategoryIconSvg($b['icon'] ?? $b['service'], 16) ?> <?= e($b['service']) ?></span></td>
         <td class="admin-booking-participants"><div><small>Customer</small> <a href="<?= BASE_URL ?>/admin/users.php?q=<?= urlencode((string)$b['customer']) ?>"><?= e($b['customer']) ?></a></div><div><small>Worker</small> <a href="<?= BASE_URL ?>/admin/users.php?q=<?= urlencode((string)$b['worker']) ?>"><?= e($b['worker']) ?></a></div></td>
@@ -359,7 +364,7 @@ include __DIR__ . '/../includes/header.php';
               && strtotime((string)$b['scheduled_at']) <= time() - 7200;
         ?>
         <td>
-          <details class="admin-booking-detail"><summary>Details</summary>
+          <details class="admin-booking-detail" <?= $selectedBooking?'open':'' ?>><summary>Details</summary>
             <dl>
               <dt>Booking</dt><dd>#<?= (int)$b['id'] ?> · <?= e(ucwords(str_replace('_',' ',(string)$b['status']))) ?></dd>
               <dt>Address</dt><dd><?= e((string)($b['address'] ?? 'Not recorded')) ?></dd>

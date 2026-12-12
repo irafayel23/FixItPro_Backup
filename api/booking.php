@@ -72,7 +72,7 @@ $caseActions = ['request_cancellation','request_early_termination','agree_cancel
     'dispute_cancellation','withdraw_cancellation','cancellation_statement'];
 $allowedActions = match($role) {
     ROLE_CUSTOMER => array_merge(['cancel','confirm_travel_readiness','withdraw_travel_readiness','emergency_withdraw','choose_delay_remedy','confirm_customer_arrival','acknowledge_customer_safety','confirm_completion','dispute_completion','report_no_show','report_false_arrival','dispute_incident','propose_settlement','approve_settlement','reject_settlement','dispute_settlement','submit_specific_review','escalate_pending_ack','reschedule','accept_reschedule','reject_reschedule','approve_manual_arrival','reject_manual_arrival'], $caseActions),
-    ROLE_WORKER   => array_merge(['accept','decline','cancel','request_travel_readiness','withdraw_travel_readiness','emergency_withdraw','report_travel_eta','confirm_worker_arrival','acknowledge_worker_safety','submit_completion_report','report_no_show','dispute_incident','propose_settlement','approve_settlement','reject_settlement','dispute_settlement','submit_specific_review','escalate_pending_ack','start_travel','mark_arrived','request_manual_arrival','start','complete','reschedule','accept_reschedule','reject_reschedule'], $caseActions),
+    ROLE_WORKER   => array_merge(['accept','decline','cancel','request_travel_readiness','withdraw_travel_readiness','emergency_withdraw','report_travel_eta','confirm_worker_arrival','acknowledge_worker_safety','finish_work_day','submit_completion_report','report_no_show','dispute_incident','propose_settlement','approve_settlement','reject_settlement','dispute_settlement','submit_specific_review','escalate_pending_ack','start_travel','mark_arrived','request_manual_arrival','start','complete','reschedule','accept_reschedule','reject_reschedule'], $caseActions),
     ROLE_ADMIN    => ['cancel','complete','resolve_cancellation','emergency_withdraw','resolve_completion_dispute'],
     default       => [],
 };
@@ -109,7 +109,7 @@ if ($action === 'escalate_pending_ack' && ($booking['booking_model'] ?? 'legacy_
 }
 
 if (($booking['booking_model'] ?? 'legacy_hourly') === 'specific_quote') {
-    $phase4aActions = ['request_travel_readiness','confirm_travel_readiness','withdraw_travel_readiness','start_travel','cancel','emergency_withdraw','report_travel_eta','choose_delay_remedy','confirm_worker_arrival','confirm_customer_arrival','acknowledge_customer_safety','acknowledge_worker_safety','start','submit_completion_report','confirm_completion','dispute_completion','resolve_completion_dispute','report_no_show','report_false_arrival','dispute_incident','propose_settlement','approve_settlement','reject_settlement','dispute_settlement','submit_specific_review','escalate_pending_ack','reschedule','accept_reschedule','reject_reschedule','request_cancellation','request_early_termination','agree_cancellation','dispute_cancellation','withdraw_cancellation','cancellation_statement','resolve_cancellation'];
+    $phase4aActions = ['request_travel_readiness','confirm_travel_readiness','withdraw_travel_readiness','start_travel','cancel','emergency_withdraw','report_travel_eta','choose_delay_remedy','confirm_worker_arrival','confirm_customer_arrival','acknowledge_customer_safety','acknowledge_worker_safety','start','finish_work_day','submit_completion_report','confirm_completion','dispute_completion','resolve_completion_dispute','report_no_show','report_false_arrival','dispute_incident','propose_settlement','approve_settlement','reject_settlement','dispute_settlement','submit_specific_review','escalate_pending_ack','reschedule','accept_reschedule','reject_reschedule','request_cancellation','request_early_termination','agree_cancellation','dispute_cancellation','withdraw_cancellation','cancellation_statement','resolve_cancellation'];
     if (!in_array($action, $phase4aActions, true)) {
         flash('error', 'Specific-service quotation bookings cannot use legacy booking lifecycle actions.');
         if (BookingPricing::specificQuoteEnabled($pdo)) {
@@ -185,6 +185,10 @@ if (($booking['booking_model'] ?? 'legacy_hourly') === 'specific_quote') {
             case 'start':
                 $travelSvc->startWork($bookingId);
                 flash('success', 'Work started on the agreed quotation services.');
+                break;
+            case 'finish_work_day':
+                $travelSvc->finishWorkDay($bookingId,(int)($_POST['day_id']??0),is_string($_POST['progress_notes']??null)?$_POST['progress_notes']:'');
+                flash('success','Progress saved. The next workday is scheduled.');
                 break;
             case 'submit_completion_report':
                 $rawOutcomes = is_array($_POST['service_outcomes'] ?? null) ? $_POST['service_outcomes'] : [];

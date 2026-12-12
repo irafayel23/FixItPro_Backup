@@ -7,6 +7,7 @@ export function mount(main, url) {
       if (dialogOpen) return;
       dialogOpen = true;
       const confirmation = await window.FixItSwalDark.fire({
+        isDanger: true,
         title: 'Remove review permanently?',
         text: 'This will hide the review and recalculate the worker rating score.',
         input: 'text', inputLabel: 'Type REMOVE to confirm', inputPlaceholder: 'REMOVE',

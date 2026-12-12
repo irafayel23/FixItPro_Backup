@@ -277,6 +277,7 @@ function appendWorkerPolicyAgreement(form, agreement) {
     const confirmedBookingId = activeBooking.id;
     if (typeof Swal !== 'undefined' && typeof SwalDark !== 'undefined') {
       const result = await SwalDark.fire({title:action === 'accept' ? 'Accept Booking?' : 'Decline Booking',
+        isDanger: action !== 'accept',
         text:action === 'accept' ? 'Commit to this scheduled service time?' : 'Please provide a reason for declining.',
         input:action === 'accept' ? undefined : 'textarea', showCancelButton:true,
         confirmButtonText:action === 'accept' ? 'Yes, Accept' : 'Decline Job',

@@ -87,6 +87,8 @@ if ($installed) {
         FROM booking_accountability_incidents")->fetch(PDO::FETCH_ASSOC);
     $where = [];
     $params = [];
+    $selectedIncident = filter_var($_GET['incident'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    if ($selectedIncident) { $where[] = 'i.id=?'; $params[] = $selectedIncident; }
     if ($search !== '') {
         $where[] = '(u.name LIKE ? OR CAST(i.booking_id AS CHAR) LIKE ? OR CAST(i.id AS CHAR) LIKE ? OR i.reason LIKE ?)';
         $term = '%' . $search . '%';
@@ -156,7 +158,7 @@ require_once __DIR__ . '/../includes/admin_section_nav.php';
     <div class="admin-table-scroll admin-accountability-table"><table class="table"><thead><tr><th>Incident / booking</th><th>Account</th><th>Type &amp; reason</th><th>30-day record</th><th>Status</th><th>Decision</th></tr></thead><tbody>
       <?php if (!$rows): ?><tr><td colspan="6" class="admin-empty">No incidents match these filters.</td></tr><?php endif; ?>
       <?php foreach ($rows as $item): $open = in_array($item['status'], ['reported','disputed'], true); $priority = in_array($item['threshold_action'], ['admin_review','case_updated'], true) && strtotime($item['created_at']) >= strtotime('-30 days'); ?>
-      <tr class="<?= $priority?'admin-priority':'' ?>">
+      <tr id="incident-<?= (int)$item['id'] ?>" class="<?= $priority?'admin-priority':'' ?>">
         <td><strong>#<?= (int)$item['id'] ?></strong><div class="admin-case-detail"><a href="<?= BASE_URL ?>/admin/bookings.php?q=<?= (int)$item['booking_id'] ?>">Booking #<?= (int)$item['booking_id'] ?></a> · <?= e(str_replace('_',' ',(string)$item['booking_status'])) ?></div><div class="admin-case-detail"><?= e(date('M j, Y g:i A', strtotime($item['created_at']))) ?></div><?php if ($item['cancellation_case_id']): ?><div class="admin-case-detail"><a href="<?= BASE_URL ?>/admin/complaints.php?tab=cancellations&amp;case=<?= (int)$item['cancellation_case_id'] ?>">Cancellation case #<?= (int)$item['cancellation_case_id'] ?></a> · <?= e(str_replace('_',' ',(string)$item['cancellation_case_state'])) ?></div><?php endif; ?></td>
         <td>
           <strong><?= e($item['subject_name']) ?></strong>
@@ -237,13 +239,17 @@ require_once __DIR__ . '/../includes/admin_section_nav.php';
 </div>
 <?php if (SpecificQuoteSettlementService::schemaReady($pdo)): ?>
 <?php
-$settlements = $pdo->query("SELECT s.*, c.name AS customer_name, w.name AS worker_name
+$selectedSettlement = filter_var($_GET['settlement'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+$settlementQuery = $pdo->prepare("SELECT s.*, c.name AS customer_name, w.name AS worker_name
     FROM booking_settlements s
     JOIN bookings b ON b.id=s.booking_id
     JOIN users c ON c.id=b.customer_id
     JOIN users w ON w.id=b.worker_id
+    WHERE (?=0 OR s.id=?)
     ORDER BY FIELD(s.status,'disputed','proposed','approved','admin_resolved','rejected'), s.created_at DESC
-    LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    LIMIT 50");
+$settlementQuery->execute([(int)$selectedSettlement,(int)$selectedSettlement]);
+$settlements = $settlementQuery->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <section class="admin-panel" aria-label="Specific-quote cash settlements">
   <div class="admin-workspace-head"><div><h2>Cash settlement review</h2><p>Resolve disputed or proposed specific-quote settlements.</p></div></div>
@@ -254,7 +260,7 @@ $settlements = $pdo->query("SELECT s.*, c.name AS customer_name, w.name AS worke
       <?php if (!$settlements): ?>
         <tr><td colspan="6" class="admin-empty">No cash settlements recorded.</td></tr>
       <?php else: foreach ($settlements as $settlement): ?>
-        <tr>
+        <tr id="settlement-<?= (int)$settlement['id'] ?>">
           <td><strong>#<?= (int)$settlement['id'] ?></strong></td>
           <td><a href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$settlement['booking_id'] ?>">Booking #<?= (int)$settlement['booking_id'] ?></a></td>
           <td><?= e($settlement['customer_name']) ?> / <?= e($settlement['worker_name']) ?></td>

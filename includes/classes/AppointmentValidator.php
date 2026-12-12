@@ -176,13 +176,13 @@ class AppointmentValidator {
     }
 
     private const ACTIVE_BOOKING_SQL = "
-        SELECT bookings.worker_id, bookings.id, bookings.scheduled_at, bookings.status, bookings.created_at,
+        SELECT bookings.worker_id, bookings.id, {workday_start} AS scheduled_at, bookings.status, bookings.created_at,
                bookings.updated_at, bookings.pending_expires_at, bookings.estimated_duration_hours,
-               bookings.travel_buffer_minutes, q.estimated_duration_minutes
+               bookings.travel_buffer_minutes, {workday_minutes} AS estimated_duration_minutes
         FROM bookings
-        LEFT JOIN booking_quotations q ON q.id = bookings.accepted_quotation_id
+        {workday_join} LEFT JOIN booking_quotations q ON q.id = bookings.accepted_quotation_id
         WHERE bookings.status IN ('pending', 'accepted', 'arrived', 'in_progress', 'reschedule_requested', 'overdue')
-          AND bookings.scheduled_at BETWEEN ? AND ?
+          AND {workday_start} BETWEEN ? AND ?
     ";
 
     /** Request-local data for standard slot previews. Booking writes always use live validation. */
@@ -232,7 +232,7 @@ class AppointmentValidator {
             foreach ($dates as $date) {
                 $first = strtotime($date . ' 00:00:00');
                 $last = strtotime($date . ' 23:59:59');
-                $stmt = $this->pdo->prepare(self::ACTIVE_BOOKING_SQL . ' AND bookings.worker_id IN (' . $marks($ids) . ')');
+                $stmt = $this->pdo->prepare(BookingWorkDays::intervals($this->pdo,self::ACTIVE_BOOKING_SQL,'bookings') . ' AND bookings.worker_id IN (' . $marks($ids) . ')');
                 $stmt->execute(array_merge([date('Y-m-d H:i:s', $first - 86400), date('Y-m-d H:i:s', $last + 86400)], $ids));
                 foreach ($stmt->fetchAll() as $row) $data['bookings'][$date][$row['worker_id']][] = $row;
             }
@@ -564,7 +564,7 @@ class AppointmentValidator {
         if ($usePreview) {
             $activeBookings = $this->slotData['bookings'][$dateStr][$workerUserId] ?? [];
         } else {
-            $sql = self::ACTIVE_BOOKING_SQL . ' AND bookings.worker_id = ?';
+            $sql = BookingWorkDays::intervals($this->pdo,self::ACTIVE_BOOKING_SQL,'bookings') . ' AND bookings.worker_id = ?';
             $params = [$windowStart, $windowEnd, $workerUserId];
             if ($excludeBookingId > 0) {
                 $sql .= " AND bookings.id <> ?";
@@ -606,13 +606,13 @@ class AppointmentValidator {
             $guardEnabled = self::schedulingGuardEnabled($this->pdo);
             $statuses = $offersEnabled ? "'pending'" : "'pending', 'accepted'";
             $custSql = "
-                SELECT bookings.id, bookings.worker_id, bookings.scheduled_at, bookings.status, bookings.created_at,
-                       bookings.pending_expires_at, bookings.estimated_duration_hours, q.estimated_duration_minutes
+                SELECT bookings.id, bookings.worker_id, {workday_start} AS scheduled_at, bookings.status, bookings.created_at,
+                       bookings.pending_expires_at, bookings.estimated_duration_hours, {workday_minutes} AS estimated_duration_minutes
                 FROM bookings
-                LEFT JOIN booking_quotations q ON q.id = bookings.accepted_quotation_id
+                {workday_join} LEFT JOIN booking_quotations q ON q.id = bookings.accepted_quotation_id
                 WHERE bookings.customer_id = ? AND bookings.worker_id = ?
                   AND bookings.status IN ($statuses)
-                  AND bookings.scheduled_at BETWEEN ? AND ?
+                  AND {workday_start} BETWEEN ? AND ?
             ";
             $custParams = [$customerId, $workerUserId, $windowStart, $windowEnd];
             if ($excludeBookingId > 0) {
@@ -621,7 +621,7 @@ class AppointmentValidator {
             }
             if (!empty($options['for_update']) && $guardEnabled
                 && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') $custSql .= ' FOR UPDATE';
-            $custStmt = $this->pdo->prepare($custSql);
+            $custStmt = $this->pdo->prepare(BookingWorkDays::intervals($this->pdo,$custSql,'bookings'));
             $custStmt->execute($custParams);
             foreach ($custStmt->fetchAll() as $cb) {
                 if ($cb['status'] === 'pending' && self::isPendingRequestExpired($cb, $now)) continue;

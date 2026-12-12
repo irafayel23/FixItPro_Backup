@@ -3,6 +3,7 @@ require_once __DIR__ . '/profile_uploads.php';
 require_once __DIR__ . '/auth_workflows.php';
 require_once __DIR__ . '/numeric_validation.php';
 require_once __DIR__ . '/classes/BookingPricing.php';
+require_once __DIR__ . '/classes/WorkerSpecificServiceManagement.php';
 require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/worker_identity_precheck.php';
 
@@ -349,6 +350,7 @@ function submitWorkerDocument(PDO $pdo, int $userId, string $type, array $input,
         if ($type==='certification' && $schemaReady) {
                 $credType = profileText($input, 'credential_type', 50) ?: 'other_unclassified';
                 if (!in_array($credType, ['prc_license','tesda_nc2','tesda_nc3','denr_emb_clearance','contractor_license','other_unclassified'], true)) throw new DomainException('Choose a valid credential type.');
+                $metadata['credential_type'] = $credType;
                 $regScope = profileText($input, 'regulatory_scope', 100) ?: null;
                 $certNum  = profileText($input, 'certificate_number', 100) ?: null;
                 $supLic   = profileText($input, 'supervising_license_number', 100) ?: null;
@@ -367,6 +369,26 @@ function submitWorkerDocument(PDO $pdo, int $userId, string $type, array $input,
         $table=$type==='verification'?'worker_verifications':'worker_certifications';
         $existing=matchingProfileUpload($pdo,$table,(int)$profile['id'],$checked['hash'],$metadata);
         if($existing!==null){$pdo->commit();return $existing;}
+        // Older category uploads committed the file, then failed during service matching.
+        // A retry can complete that worker's unlinked pending record without copying the file.
+        if ($type==='certification' && $schemaReady && in_array($credType,['tesda_nc2','tesda_nc3'],true)
+            && $metadata['issuing_body']==='TESDA' && $metadata['cert_name']!==$credentialNames[$credType]
+            && $category!==null && (new WorkerSpecificServiceManagement($pdo))->ready()) {
+            $legacy = matchingProfileUpload($pdo,$table,(int)$profile['id'],$checked['hash'],[
+                'category_id'=>$category,'credential_type'=>$credType,'cert_name'=>$credentialNames[$credType],
+                'issuing_body'=>null,'status'=>'pending'
+            ]);
+            if ($legacy!==null) {
+                $repair=$pdo->prepare("UPDATE worker_certifications SET cert_name=?,issuing_body='TESDA'
+                    WHERE id=? AND worker_id=? AND status='pending' AND reviewed_by IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM worker_specific_service_credentials WHERE certification_id=?)");
+                $repair->execute([$metadata['cert_name'],$legacy,$profile['id'],$legacy]);
+                if ($repair->rowCount()===1) {
+                    $pdo->commit();
+                    return $legacy;
+                }
+            }
+        }
         $recovery=new ProfileUploadRecovery($type,$userId); $directory=$type==='verification'?'verifications':'certifications';
         $path=$recovery->save($file,$directory,['image/jpeg','image/png','application/pdf']);profileUploadFile($path,$directory);
         if ($type === 'verification') {

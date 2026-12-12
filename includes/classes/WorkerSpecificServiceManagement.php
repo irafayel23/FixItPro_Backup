@@ -91,6 +91,22 @@ class WorkerSpecificServiceManagement {
         }
         return null;
     }
+    // Use the same candidate list at upload time and when reopening an application.
+    // Final approval still requires administrator review.
+    public static function canAttachCredential(array $service, array $credential): bool {
+        if ($credential['category_id'] !== null && (int)$credential['category_id'] !== (int)$service['category_id']) {
+            return false;
+        }
+        $professional = $service['qualification_class'] === 'professional_authorization';
+        if (!$professional && self::regulatedCompetencyPolicy($service) === null) return true;
+        $type = $credential['credential_type'] ?? '';
+        if ($professional && $type === 'prc_license') {
+            return self::credentialMatchesServiceCompetency($service, $credential, 'professional_authorization');
+        }
+        return in_array($type, ['tesda_nc2', 'tesda_nc3'], true)
+            && self::credentialMatchesServiceCompetency($service, $credential, 'technical_competency');
+    }
+
     public static function credentialMatchesServiceCompetency(array $service, array $cert, string $role): bool {
         $policy = self::regulatedCompetencyPolicy($service);
         if ($policy === null) {

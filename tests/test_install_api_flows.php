@@ -800,7 +800,8 @@ try {
     $customerDeletionStmt->execute([$customerId]);
     $customerDeletionId = (int)$customerDeletionStmt->fetchColumn();
     if ($customerProfile['status'] !== 200
-        || !str_contains($customerProfile['body'], 'Request account deletion')
+        || !str_contains($customerProfile['body'], 'value="request_account_deletion"')
+        || stripos($customerProfile['body'], 'Request account deletion') === false
         || $customerDeletionPost['status'] !== 302
         || $customerDeletionId <= 0) {
         throw new RuntimeException('Customer profile did not render or submit the account deletion request.');
@@ -849,7 +850,8 @@ try {
     $workerDeletionStmt->execute([$workerId]);
     $workerDeletionId = (int)$workerDeletionStmt->fetchColumn();
     if ($workerProfilePage['status'] !== 200
-        || !str_contains($workerProfilePage['body'], 'Request account deletion')
+        || !str_contains($workerProfilePage['body'], 'value="request_account_deletion"')
+        || stripos($workerProfilePage['body'], 'Request account deletion') === false
         || $workerDeletionPost['status'] !== 302
         || $workerDeletionId <= 0) {
         throw new RuntimeException('Worker profile did not render or submit the account deletion request.');
@@ -883,7 +885,8 @@ try {
         'GET',
         ['Accept: text/html']
     );
-    if ($calendarSave['status'] !== 200
+    if ($calendarSave['status'] !== 302
+        || ($calendarSave['headers']['location'] ?? '') !== BASE_URL . '/worker/calendar.php'
         || $profileFields['bio'] !== 'Synthetic public biography'
         || $profileFields['availability_note'] !== 'Synthetic availability note: weekdays after 5 PM.'
         || !str_contains($publicProfile['body'], 'Synthetic public biography')
@@ -1133,7 +1136,7 @@ try {
     $noShowRebookNotification = $pdo->prepare('SELECT message FROM notifications WHERE user_id=? AND title=?');
     $noShowRebookNotification->execute([$customerId, 'Booking Cancelled After No-Show Report']);
     $noShowRebookMessage = (string)$noShowRebookNotification->fetchColumn();
-    $expectedRebookTarget = '/Skilledworkers2/customer/book.php?category=' . $categoryId;
+    $expectedRebookTarget = BASE_URL . '/customer/book.php?category=' . $categoryId;
     if (!str_contains($noShowRebookMessage, $expectedRebookTarget)
         || !str_contains($noShowRebookMessage, 'allegation, not an upheld outcome')) {
         throw new RuntimeException('No-show customer notification lacks the rebook target or allegation clarification.');
@@ -1278,10 +1281,17 @@ try {
         ])
     );
     $bookingStatusStmt->execute([$bookingId]);
-    if ($unverifiedCancel['status'] !== 302 || $bookingStatusStmt->fetchColumn() !== 'accepted') {
+    if ($unverifiedCancel['status'] !== 403 || $bookingStatusStmt->fetchColumn() !== 'accepted') {
         throw new RuntimeException('Unverified worker was allowed to cancel an accepted booking.');
     }
     $pdo->prepare('UPDATE users SET is_verified = 1, email_verified_at = NOW() WHERE id = ?')->execute([$workerId]);
+
+    // Revocation invalidates the old login. Resume as a freshly verified worker.
+    $sessionId = bin2hex(random_bytes(16));
+    session_id($sessionId);
+    session_start();
+    $_SESSION = ['user_id' => $workerId, 'user_role' => 'worker', 'csrf_token' => $csrfToken];
+    session_write_close();
 
     $missingReason = requestTestApi(
         $baseUrl . '/api/booking.php',

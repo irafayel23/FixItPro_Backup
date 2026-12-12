@@ -59,9 +59,11 @@ try {
 
 // 1. Dependency checks
 $gdAvailable = extension_loaded('gd') && function_exists('imagecreatefromjpeg') && function_exists('imagecreatefrompng');
-$tesseractPath = 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe';
+$tesseractPath = PHP_OS_FAMILY === 'Linux' ? '/usr/bin/tesseract' : 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe';
 $tesseractAvailable = is_file($tesseractPath);
-$tessdataAvailable = is_file('C:\\Program Files\\Tesseract-OCR\\tessdata\\eng.traineddata');
+$tessdataAvailable = PHP_OS_FAMILY === 'Linux'
+    ? is_file('/usr/share/tesseract-ocr/5/tessdata/eng.traineddata')
+    : is_file('C:\\Program Files\\Tesseract-OCR\\tessdata\\eng.traineddata');
 
 $tesseractVersion = 'unavailable';
 if ($tesseractAvailable) {
@@ -177,7 +179,9 @@ $lockName = $targetDb === 'skilledworker_backupdb' ? 'fixitpro_backup_identity_o
 $lockStatus = (int)$pdo->query("SELECT IS_FREE_LOCK('{$lockName}')")->fetchColumn();
 $metrics['scheduler']['concurrency_lock_held'] = ($lockStatus === 0);
 
-$logFile = 'C:\\xampp\\logs\\fixitpro_backup\\ocr_scheduler.log';
+$logFile = PHP_OS_FAMILY === 'Linux'
+    ? PRIVATE_STORAGE_PATH . '/ocr_scheduler.log'
+    : 'C:\\xampp\\logs\\fixitpro_backup\\ocr_scheduler.log';
 if (!is_file($logFile)) {
     $logFile = __DIR__ . '/ocr_scheduler.log';
 }

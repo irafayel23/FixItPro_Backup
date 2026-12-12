@@ -1,5 +1,24 @@
 # Deployment configuration
 
+## Azure Ubuntu VM
+
+Use one Ubuntu 24.04 VM for a pilot with Apache, PHP and local MariaDB. The two phone browsers share one HTTPS origin. Allow HTTPS through the network security group, restrict SSH to the administrator and keep MariaDB on loopback. Use a trusted certificate and redirect HTTP to HTTPS.
+
+1. Install Apache with rewrite enabled, MariaDB, Composer, cron, PHP CLI and Apache PHP with MySQL, curl, mbstring, XML, GD, fileinfo and OpenSSL. Install Tesseract 5 with English data for identity checks. Set the MariaDB time zone to +08:00 and verify that SQL NOW() agrees with PHP in Asia/Manila.
+2. Deploy the filtered application release to /var/www/fixitpro. Install locked dependencies with `composer install --no-dev --prefer-dist --optimize-autoloader` as the deployment user. Point the HTTPS virtual host at the release and enable Apache overrides for its access rules. Deny direct web access to vendor, storage, includes, cron and db. Use the private media and logging checks below.
+3. Provision /var/lib/fixitpro/private outside the document root with owner www-data and mode 0700. Grant that user write access to the application's storage and assets/uploads directories. Keep code and configuration read-only for www-data. Preserve private files and uploads across releases.
+4. On a fresh VM, create an empty utf8mb4 database named skilledworker_backupdb, the schema allowed by the existing configuration. Use a local application account scoped to that database. Import db/install.sql once with an installation account. Set DB_HOST to 127.0.0.1, DB_PORT to 3306, DB_NAME to skilledworker_backupdb and PRIVATE_STORAGE_PATH to /var/lib/fixitpro/private in includes/config.local.php. Set the credentials, production URL, empty BASE_URL for a root install, legal contact and SMTP settings. Verify email delivery before first admin sign-in.
+5. From the release directory run `sudo -u www-data php create_first_admin.php` in an interactive terminal. Remove the bootstrap from the deployed web root after use. Check the schema through the administrator System check page.
+6. Run `sudo -u www-data php cron/expire_bookings.php` and verify its result. Schedule the following line in /etc/cron.d/fixitpro with a trailing newline.
+
+```cron
+*/5 * * * * www-data /usr/bin/php /var/www/fixitpro/cron/expire_bookings.php
+```
+
+The optional OCR process retains the explicit activation requirement and checks the local MariaDB data directory /var/lib/mysql. Use `php cron/monitor_identity_queue.php --json` to check dependencies. The separate specific-service quotation cutover remains restricted to the original nonproduction workspace. Keep it disabled on Azure.
+
+Before opening the site to users, verify a complete booking with synthetic accounts on separate networks. Check a new request, acceptance, chat in both directions, travel updates, GPS denial and recovery, manual arrival, completion, cash acknowledgment, review and cancellation. Check that private images are accessible only to authorized participants. Verify email OTP, reset links, any configured Google callback, worker document review and expiry with both browsers closed.
+
 Copy `includes/config.local.example.php` to `includes/config.local.php` and configure local credentials there. The local file is ignored by Git; do not put real credentials, reset tokens, or production customer data in the example file.
 
 ## Canonical application URL

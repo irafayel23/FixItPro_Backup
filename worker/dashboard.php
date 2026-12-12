@@ -897,8 +897,23 @@ $renderWorkerSettlementPanel = static function (array $job) use ($pdo): void {
         </details>
       <?php elseif (($activeJob['status'] ?? '') === 'in_progress'): ?>
         <?php if (SpecificQuoteTravelService::completionSchemaReady($pdo) && $activeTravelAuth && !empty($activeJob['accepted_quotation_id'])): ?>
-          <?php $agreedServices = SpecificQuoteTravelService::agreedServices($pdo, (int)$activeJob['id'], (int)$activeJob['accepted_quotation_id']); ?>
-          <?php if (($activeTravelAuth['completion_status'] ?? 'none') === 'none'): ?>
+        <?php
+require_once __DIR__.'/../includes/work_day_view.php';
+if (!empty($activeJob['accepted_quotation_id'])) showWorkDays(BookingWorkDays::rows($pdo,(int)$activeJob['id'],(int)$activeJob['accepted_quotation_id']),'Project progress',$activeJob['status']==='cancelled');
+?>
+  <?php $agreedServices = SpecificQuoteTravelService::agreedServices($pdo, (int)$activeJob['id'], (int)$activeJob['accepted_quotation_id']); ?>
+          <?php $pendingDays=BookingWorkDays::pending($pdo,$activeJob); ?>
+          <?php if (count($pendingDays)>1): ?>
+            <form method="post" action="<?= BASE_URL ?>/api/booking.php">
+              <input type="hidden" name="action" value="finish_work_day">
+              <input type="hidden" name="id" value="<?= (int)$activeJob['id'] ?>">
+              <input type="hidden" name="day_id" value="<?= (int)$pendingDays[0]['id'] ?>">
+              <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
+              <label>Today's progress<textarea class="form-control" name="progress_notes" required maxlength="1000"></textarea></label>
+              <p>Next visit · <?= e(date('M j, g:i A',strtotime($pendingDays[1]['scheduled_at']))) ?></p>
+              <button class="btn btn-primary">Finish workday</button>
+            </form>
+          <?php elseif (($activeTravelAuth['completion_status'] ?? 'none') === 'none'): ?>
             <form class="worker-itemized-completion-form specific-completion-report" method="POST" action="<?= BASE_URL ?>/api/booking.php" enctype="multipart/form-data" style="display:grid;gap:.6rem;margin:.5rem 0;">
               <input type="hidden" name="action" value="submit_completion_report">
               <input type="hidden" name="id" value="<?= (int)$activeJob['id'] ?>">

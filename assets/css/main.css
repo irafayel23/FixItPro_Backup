@@ -1553,7 +1553,7 @@ textarea.form-control {
 }
 
 .swal2-confirm.sw-btn-confirm {
-  background: var(--action-primary) !important;
+  background: var(--color-success) !important;
   color: #FFFFFF !important;
   border-radius: 9999px !important;
   min-height: 44px;
@@ -1563,7 +1563,7 @@ textarea.form-control {
 }
 
 .swal2-confirm.sw-btn-confirm:hover {
-  background: var(--action-primary-hover) !important;
+  background: var(--color-success-hover) !important;
 }
 
 .swal2-cancel.sw-btn-cancel {

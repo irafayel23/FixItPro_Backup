@@ -64,12 +64,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
       }
 
       $pendingExpiryHours = defined('BOOKING_REQUEST_EXPIRY_HOURS') ? BOOKING_REQUEST_EXPIRY_HOURS : 24;
-      $futureBkStmt = $pdo->prepare("
-        SELECT b.id, b.scheduled_at, b.estimated_duration_hours, q.estimated_duration_minutes
+      $futureBkStmt = $pdo->prepare(BookingWorkDays::intervals($pdo,"
+        SELECT b.id, {workday_start} AS scheduled_at, b.estimated_duration_hours, {workday_minutes} AS estimated_duration_minutes
         FROM bookings b
-        LEFT JOIN booking_quotations q ON q.id = b.accepted_quotation_id
+        {workday_join} LEFT JOIN booking_quotations q ON q.id = b.accepted_quotation_id
         WHERE b.worker_id = ?
-          AND b.scheduled_at >= NOW()
+          AND {workday_start} >= NOW()
           AND (
             b.status IN ('accepted', 'arrived', 'in_progress', 'reschedule_requested', 'overdue')
             OR (b.status='pending' AND (
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
               OR (b.pending_expires_at IS NULL AND b.created_at > DATE_SUB(NOW(), INTERVAL ? HOUR))
             ))
           )
-      ");
+      ",'b'));
       $futureBkStmt->execute([(int)$user['id'], $pendingExpiryHours]);
       $futureBookings = $futureBkStmt->fetchAll();
 
@@ -163,14 +163,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 
             $start = $from->format('Y-m-d H:i:s');
             $end = $until->format('Y-m-d H:i:s');
-            $bookings = $pdo->prepare("SELECT b.id,b.status,b.scheduled_at,b.created_at,b.pending_expires_at,
-                    b.estimated_duration_hours,b.travel_buffer_minutes,q.estimated_duration_minutes
+            $bookings = $pdo->prepare(BookingWorkDays::intervals($pdo,"SELECT b.id,b.status,{workday_start} AS scheduled_at,b.created_at,b.pending_expires_at,
+                    b.estimated_duration_hours,b.travel_buffer_minutes,{workday_minutes} AS estimated_duration_minutes
                 FROM bookings b
-                LEFT JOIN booking_quotations q ON q.id=b.accepted_quotation_id
+                {workday_join} LEFT JOIN booking_quotations q ON q.id=b.accepted_quotation_id
                 WHERE b.worker_id=? AND b.status IN ('pending','accepted','arrived','in_progress','reschedule_requested','overdue')
-                  AND b.scheduled_at >= DATE_SUB(?, INTERVAL 1 DAY)
-                  AND b.scheduled_at <= DATE_ADD(?, INTERVAL 1 DAY)
-                ORDER BY b.scheduled_at FOR UPDATE");
+                  AND {workday_start} >= DATE_SUB(?, INTERVAL 1 DAY)
+                  AND {workday_start} <= DATE_ADD(?, INTERVAL 1 DAY)
+                ORDER BY {workday_start} FOR UPDATE",'b'));
             $bookings->execute([(int)$user['id'], $start, $end]);
             foreach ($bookings->fetchAll(PDO::FETCH_ASSOC) as $booking) {
                 if ($booking['status'] === 'pending' && AppointmentValidator::isPendingRequestExpired($booking)) continue;
@@ -211,16 +211,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 
 // ── Fetch bookings for calendar ─────────────────────────────
 $scopeSql = BookingPricing::serviceScopeSql('b', 'c');
-$stmt = $pdo->prepare("
+$stmt = $pdo->prepare(BookingWorkDays::intervals($pdo,"
     SELECT b.id, b.booking_model, b.accepted_quotation_id,
            EXISTS(SELECT 1 FROM booking_quotations bq WHERE bq.booking_id = b.id) AS has_quotations,
-           b.scheduled_at, b.estimated_duration_hours, q.estimated_duration_minutes, b.status, {$scopeSql} AS cat_name, u.name AS customer_name
+           {workday_start} AS scheduled_at, b.estimated_duration_hours, {workday_minutes} AS estimated_duration_minutes, {workday_status} AS status, {$scopeSql} AS cat_name, u.name AS customer_name
     FROM bookings b
     LEFT JOIN categories c ON b.category_id = c.id
-    LEFT JOIN booking_quotations q ON q.id = b.accepted_quotation_id
+    {workday_join} LEFT JOIN booking_quotations q ON q.id = b.accepted_quotation_id
     JOIN users u ON b.customer_id = u.id
     WHERE b.worker_id = ? AND b.status IN ('pending', 'accepted', 'arrived', 'in_progress', 'completed', 'overdue', 'quotation_pending')
-");
+",'b',true));
 $stmt->execute([$user['id']]);
 $bookings = $stmt->fetchAll();
 

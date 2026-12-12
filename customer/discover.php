@@ -426,12 +426,14 @@ $preferredStartTimes = AppointmentValidator::preferredStartTimes($pdo);
                 <option value="" selected disabled>Choose a scheduling preference</option>
                 <option value="next_available">Earliest Available (Same-Day / Urgent) — Soonest open slot (as early as 1 hour from now for online workers)</option>
                 <option value="preferred_period">Flexible Schedule — Pick a date and preferred time of day</option>
+                <option value="multi_day">Multi-day project</option>
                 <option value="specific">Specific Date &amp; Time — Exact date and 30-minute start time</option>
               </select>
               <div class="guided-schedule-modes" role="radiogroup" aria-label="Scheduling preference">
                 <label><input type="radio" name="visible_scheduling_mode" value="next_available"><strong>Earliest Available (Same-Day / Urgent)</strong><span>Find the soonest open slot — as early as 1 hour from now for online workers.</span></label>
                 <label><input type="radio" name="visible_scheduling_mode" value="preferred_period"><strong>Flexible Schedule</strong><span>Pick a date and preferred time of day (Morning, Afternoon/Evening, or Any time).</span></label>
                 <label><input type="radio" name="visible_scheduling_mode" value="specific"><strong>Specific Date &amp; Time</strong><span>Choose an exact date and 30-minute start time.</span></label>
+                <label><input type="radio" name="visible_scheduling_mode" value="multi_day"><strong>Multi-day project</strong><span>Choose 2–7 workdays within one week and set hours for each visit.</span></label>
               </div>
             </div>
             <div class="guided-preference-fields" id="step2PreferredPeriodFields" hidden>
@@ -450,6 +452,7 @@ $preferredStartTimes = AppointmentValidator::preferredStartTimes($pdo);
             </div>
             <p class="guided-schedule-help" id="step2SchedulingHelp">Choose a preferred date and 30-minute start time. We’ll check the worker’s full appointment availability before confirmation.</p>
             <button type="button" class="btn btn-ghost btn-sm" id="btnFindAppointmentSuggestions">Find appointment times</button>
+            <work-days id="guidedWorkDays" data-guided hidden data-today="<?= date('Y-m-d') ?>"></work-days>
             <div id="step2AppointmentSuggestions" class="guided-appointment-suggestions" role="status" aria-live="polite" hidden></div>
           </fieldset>
 

@@ -127,7 +127,10 @@ function workerIdentityOcrLayoutEvidence(array $result): array
 function workerIdentityOcrImage(string $relativePath, string $executable, int $timeoutSeconds = 15, array $options = []): array
 {
     $overallStart = microtime(true);
-    if (!is_file($executable) || strtolower(pathinfo($executable, PATHINFO_EXTENSION)) !== 'exe') {
+    $validEngine = PHP_OS_FAMILY === 'Linux'
+        ? $executable === '/usr/bin/tesseract' && is_executable($executable)
+        : strtolower(pathinfo($executable, PATHINFO_EXTENSION)) === 'exe';
+    if (!is_file($executable) || !$validEngine) {
         return ['status'=>'engine_unavailable','text'=>''];
     }
 

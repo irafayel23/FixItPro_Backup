@@ -5,6 +5,12 @@
 
 define('BASE_PATH', dirname(__DIR__));
 
+// Load deployment settings before choosing or creating private upload directories.
+$localConfig = __DIR__ . '/config.local.php';
+if (file_exists($localConfig)) {
+    require_once $localConfig;
+}
+
 // Sensitive uploads are stored outside the public htdocs document root.
 // Local deployments may override this in config.local.php before this file is loaded.
 if (!defined('PRIVATE_STORAGE_PATH')) {
@@ -26,12 +32,6 @@ foreach (['verifications', 'resumes'] as $privateUploadDirectory) {
 
 // Timezone — Philippines Standard Time (UTC+8)
 date_default_timezone_set('Asia/Manila');
-
-// Load local overrides early so they can define app URLs, DB_PORT, OAuth redirects, and credentials
-$localConfig = __DIR__ . '/config.local.php';
-if (file_exists($localConfig)) {
-    require_once $localConfig;
-}
 
 if (!defined('BASE_URL')) {
     $envBaseUrl = getenv('BASE_URL');
@@ -210,8 +210,8 @@ define('MAX_LOGIN_ATTEMPTS', 5);
 define('LOGIN_LOCKOUT_MINUTES', 10);
 
 // Email configuration (SMTP)
-define('SMTP_HOST', 'smtp.gmail.com');
-define('SMTP_PORT', 587);
+if (!defined('SMTP_HOST')) define('SMTP_HOST', 'smtp.gmail.com');
+if (!defined('SMTP_PORT')) define('SMTP_PORT', 587);
 define('SMTP_FROM_NAME', SITE_NAME);
 if (!defined('DEMO_OTP_OVERRIDE_EMAIL')) define('DEMO_OTP_OVERRIDE_EMAIL', '');
 

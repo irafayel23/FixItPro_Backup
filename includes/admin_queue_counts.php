@@ -32,6 +32,8 @@ function getAdminQueueCounts(PDO $pdo): array
         'accountability_pending' => 0,
         'accountability_escalated_30d' => 0,
         'settlements_pending' => 0,
+        'cancellations_pending' => 0,
+        'completion_pending' => 0,
         'account_deletions' => 0,
         'pending_verifications_workers' => 0,
         'total_review_queue' => 0,
@@ -123,8 +125,19 @@ function getAdminQueueCounts(PDO $pdo): array
         $counts['account_deletions'] = 0;
     }
 
+    try {
+        $counts['cancellations_pending'] = (int)$pdo->query("SELECT COUNT(*) FROM booking_cancellation_cases WHERE state='pending_admin'")->fetchColumn();
+        $counts['completion_pending'] = (int)$pdo->query("SELECT COUNT(*) FROM booking_travel_authorizations t
+            JOIN bookings b ON b.id=t.booking_id WHERE t.completion_status='disputed'
+            AND b.requires_admin_review=1 AND b.status='in_progress'")->fetchColumn();
+    } catch (PDOException $error) {
+        error_log('Admin case counts unavailable: '.$error->getMessage());
+    }
+
     $counts['total_review_queue'] =
-        $counts['identity']
+        $counts['cancellations_pending']
+        + $counts['completion_pending']
+        + $counts['identity']
         + $counts['credentials']
         + $counts['portfolio']
         + $counts['service_apps']

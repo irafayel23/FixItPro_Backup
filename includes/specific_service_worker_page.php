@@ -99,29 +99,11 @@ $referenceLabel = static function (array $service): string {
     return '₱' . number_format((float)$service['reference_price_lower'], 2) . '–₱' . number_format((float)$service['reference_price_upper'], 2) . ' / ' . $service['reference_price_unit'];
 };
 $credentialIdsForService = static function (array $service) use ($certs): array {
-    $tradePolicy = WorkerSpecificServiceManagement::regulatedCompetencyPolicy($service);
     $ids = [];
     foreach ($certs as $credential) {
-        if ($credential['category_id'] !== null && (int)$credential['category_id'] !== (int)$service['category_id']) {
-            continue;
+        if (WorkerSpecificServiceManagement::canAttachCredential($service, $credential)) {
+            $ids[] = (int)$credential['id'];
         }
-        $role = null;
-        if (($service['qualification_class'] ?? '') === 'professional_authorization') {
-            $credentialType = (string)($credential['credential_type'] ?? '');
-            if ($credentialType === 'prc_license') {
-                $role = 'professional_authorization';
-            } elseif (in_array($credentialType, ['tesda_nc2', 'tesda_nc3'], true)) {
-                $role = 'technical_competency';
-            } else {
-                continue;
-            }
-        } elseif ($tradePolicy !== null) {
-            $role = 'technical_competency';
-        }
-        if ($role !== null && !WorkerSpecificServiceManagement::credentialMatchesServiceCompetency($service, $credential, $role)) {
-            continue;
-        }
-        $ids[] = (int)$credential['id'];
     }
     return $ids;
 };
@@ -320,7 +302,7 @@ foreach ($allCatalogServices as $service) {
         <?php if (!$catCerts): ?>
         <p class="form-text" data-cat-cred-empty style="margin:0;font-size:.78rem;">No credentials uploaded for <?= e($meta['name']) ?> yet.</p>
         <?php else: foreach ($catCerts as $cc): ?>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .55rem;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);font-size:.8rem;">
+        <div data-cert-row="<?= (int)$cc['id'] ?>" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .55rem;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);font-size:.8rem;">
           <a href="<?= e(BASE_URL . '/api/serve_document.php?type=certification&id=' . (int)$cc['id']) ?>" target="_blank" style="font-weight:600;color:var(--text-primary);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= e($cc['cert_name']) ?></a>
           <span class="badge <?= $cc['status']==='approved'?'badge-success':($cc['status']==='rejected'?'badge-danger':'badge-warning') ?>"><?= e(ucfirst($cc['status'])) ?></span>
         </div>
@@ -328,7 +310,7 @@ foreach ($allCatalogServices as $service) {
       </div>
       <details class="p6-disclosure" style="padding:.45rem .6rem;background:var(--bg-card);">
         <summary style="font-size:.82rem;font-weight:700;min-height:32px;">+ Upload for <?= e($meta['name']) ?></summary>
-        <form class="js-cat-cred-form" data-category-id="<?= (int)$catId ?>" style="display:grid;gap:.5rem;margin-top:.55rem;">
+        <form class="js-cat-cred-form" method="post" enctype="multipart/form-data" action="<?= e(BASE_URL) ?>/api/worker_credentials.php" data-category-id="<?= (int)$catId ?>" style="display:grid;gap:.5rem;margin-top:.55rem;">
           <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
           <input type="hidden" name="category_id" value="<?= (int)$catId ?>">
           <?php if ($eligibilitySchemaReady): ?>
@@ -343,6 +325,9 @@ foreach ($allCatalogServices as $service) {
           </div>
           <?php endif; ?>
           <div>
+            <label style="display:block;margin-bottom:.5rem;">Certificate title (required for trade-specific TESDA certificates)
+              <input name="cert_name" class="form-control" maxlength="150" placeholder="Qualification as printed on the document">
+            </label>
             <label for="cat_cred_file_<?= (int)$catId ?>" style="font-size:.78rem;font-weight:600;display:block;margin-bottom:.2rem;">Certificate File (JPG, PNG, PDF · max 5MB) *</label>
             <input id="cat_cred_file_<?= (int)$catId ?>" type="file" name="certificate" class="form-control" accept="image/jpeg,image/png,application/pdf" required>
           </div>
@@ -493,6 +478,8 @@ foreach ($allCatalogServices as $service) {
               </div>
               <?php endif; ?>
               <div>
+                <label for="wizardCertificateTitle">Certificate title (required for trade-specific TESDA certificates)</label>
+                <input id="wizardCertificateTitle" class="form-control" maxlength="150" placeholder="Qualification as printed on the document">
                 <label for="wizardUploadFile" style="font-size:.8rem;font-weight:600;display:block;margin-bottom:.2rem;">Certificate File (JPG, PNG, PDF · max 5MB) *</label>
                 <input id="wizardUploadFile" type="file" class="form-control" accept="image/jpeg,image/png,application/pdf">
               </div>
@@ -707,6 +694,15 @@ foreach ($allCatalogServices as $service) {
 
 <script>
 (() => {
+  const credentialsPanel = document.getElementById('category-credentials');
+  if (credentialsPanel && window.location.hash === '#category-credentials') {
+    credentialsPanel.open = true;
+    const category = new URLSearchParams(window.location.search).get('category');
+    const target = Array.from(credentialsPanel.querySelectorAll('.js-cat-cred-form'))
+      .find(form => form.dataset.categoryId === category)?.closest('details');
+    if (target) target.open = true;
+    (target || credentialsPanel).scrollIntoView({block:'start'});
+  }
   const builder = document.getElementById('serviceApplicationBuilder');
   const builderForm = document.getElementById('multiServiceBuilderForm');
   if (!builder || !builderForm) return;
@@ -910,8 +906,15 @@ foreach ($allCatalogServices as $service) {
     document.getElementById('wizardNext').disabled = !categoryId;
   }
 
+  function certificateHint(categoryId) {
+    return ({1:'Plumbing NC II',2:'Electrical Installation and Maintenance NC II',6:'RAC Servicing NC II'})[categoryId] || 'Qualification as printed on the document';
+  }
+
   function syncWizardUploadForCategory(categoryId) {
     const meta = categoryCredentialMeta[String(categoryId)] || categoryCredentialMeta[Number(categoryId)] || null;
+    document.getElementById('wizardCertificateTitle').value = '';
+    document.getElementById('wizardCertificateTitle').placeholder = certificateHint(categoryId);
+    wizardUploadFile.value = '';
     if (wizardUploadCatName) wizardUploadCatName.textContent = meta ? meta.name : 'this category';
     if (wizardUploadCatReq) wizardUploadCatReq.textContent = meta ? meta.requirement : '';
     if (wizardUploadType && meta) {
@@ -938,7 +941,12 @@ foreach ($allCatalogServices as $service) {
         }
       }
     });
-    if (sharedCredentialList && !sharedCredentialList.querySelector(`[data-credential-id="${idStr}"]`)) {
+    const existing = sharedCredentialList?.querySelector(`[data-credential-id="${idStr}"]`);
+    if (existing) {
+      if (autoCheck) existing.querySelector('input').checked = true;
+      existing.querySelector('strong').textContent = cred.cert_name;
+    }
+    if (sharedCredentialList && !existing) {
       const label = document.createElement('label');
       label.className = 'wizard-credential-option';
       label.dataset.credentialId = idStr;
@@ -959,9 +967,17 @@ foreach ($allCatalogServices as $service) {
       credentialOptions.push(label);
     }
     const catList = document.querySelector(`[data-cat-cred-list="${cred.category_id}"]`);
+    const previousRow = catList?.querySelector(`[data-cert-row="${idStr}"]`);
+    if (previousRow) {
+      previousRow.querySelector('a').textContent = cred.cert_name;
+      syncCredentialAssignments();
+      saveDraft();
+      return;
+    }
     if (catList) {
       catList.querySelector('[data-cat-cred-empty]')?.remove();
       const row = document.createElement('div');
+      row.dataset.certRow = idStr;
       row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .55rem;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);font-size:.8rem;';
       const link = document.createElement('a');
       link.href = cred.view_url || '#';
@@ -970,7 +986,7 @@ foreach ($allCatalogServices as $service) {
       link.textContent = cred.cert_name || 'Credential';
       const badge = document.createElement('span');
       badge.className = 'badge badge-warning';
-      badge.textContent = 'Pending';
+      badge.textContent = cred.status === 'approved' ? 'Approved' : 'Pending';
       row.append(link, badge);
       catList.prepend(row);
     }
@@ -989,7 +1005,7 @@ foreach ($allCatalogServices as $service) {
     saveDraft();
   }
 
-  async function uploadCategoryCredential({ categoryId, credentialType, fileInput, errorEl, submitBtn, autoCheck }) {
+  async function uploadCategoryCredential({ categoryId, credentialType, titleInput, fileInput, errorEl, submitBtn, autoCheck }) {
     if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
     if (!categoryId) {
       if (errorEl) { errorEl.textContent = 'Please select a category first.'; errorEl.hidden = false; }
@@ -999,8 +1015,19 @@ foreach ($allCatalogServices as $service) {
       if (errorEl) { errorEl.textContent = 'Please choose a designated credential type for this category.'; errorEl.hidden = false; }
       return false;
     }
+    if (['1','2','6'].includes(String(categoryId)) && credentialType?.startsWith('tesda_') && !titleInput.value.trim()) {
+      errorEl.textContent = 'Enter the qualification title printed on the TESDA certificate.';
+      errorEl.hidden = false;
+      titleInput.focus();
+      return false;
+    }
     if (!fileInput || !fileInput.files || !fileInput.files.length) {
       if (errorEl) { errorEl.textContent = 'Please choose a JPG, PNG, or PDF certificate file.'; errorEl.hidden = false; }
+      return false;
+    }
+    if (fileInput.files[0].size > 5 * 1024 * 1024) {
+      errorEl.textContent = 'Choose a file of 5 MB or less.';
+      errorEl.hidden = false;
       return false;
     }
     const origText = submitBtn ? submitBtn.textContent : '';
@@ -1010,15 +1037,17 @@ foreach ($allCatalogServices as $service) {
       fd.append('csrf_token', csrfTokenValue);
       fd.append('category_id', String(categoryId));
       if (credentialType) fd.append('credential_type', credentialType);
+      fd.append('cert_name', titleInput.value.trim());
       fd.append('certificate', fileInput.files[0]);
       const resp = await fetch(credentialUploadUrl, { method: 'POST', body: fd, credentials: 'same-origin' });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({error: 'Upload response unavailable. Refresh and check your credentials before retrying.'}));
       if (!resp.ok || !data.success || !data.credential) {
         throw new Error(data.error || 'Could not upload credential.');
       }
       registerUploadedCredential(data.credential, data.matching_service_ids || [], autoCheck);
       fileInput.value = '';
-      if (window.FixItToast) {
+      titleInput.value = '';
+      if (typeof window.FixItToast?.show === 'function') {
         window.FixItToast.show({ type: 'success', title: 'Credential uploaded', message: data.message || 'Ready to attach to your application.' });
       }
       return true;
@@ -1034,6 +1063,7 @@ foreach ($allCatalogServices as $service) {
     const ok = await uploadCategoryCredential({
       categoryId: activeCategoryId,
       credentialType: wizardUploadType ? wizardUploadType.value : null,
+      titleInput: document.getElementById('wizardCertificateTitle'),
       fileInput: wizardUploadFile,
       errorEl: wizardUploadError,
       submitBtn: wizardUploadBtn,
@@ -1043,6 +1073,7 @@ foreach ($allCatalogServices as $service) {
   });
 
   document.querySelectorAll('.js-cat-cred-form').forEach(form => {
+    form.querySelector('input[name="cert_name"]').placeholder = certificateHint(form.dataset.categoryId);
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const catId = form.dataset.categoryId || '';
@@ -1053,6 +1084,7 @@ foreach ($allCatalogServices as $service) {
       const ok = await uploadCategoryCredential({
         categoryId: catId,
         credentialType: typeSelect ? typeSelect.value : null,
+        titleInput: form.querySelector('input[name="cert_name"]'),
         fileInput,
         errorEl: errEl,
         submitBtn: btn,

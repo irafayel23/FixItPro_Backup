@@ -52,7 +52,25 @@ if (workerEligibilitySchemaReady($pdo) && ($submittedType === '' || !in_array($s
 }
 
 try {
-    $certId = submitWorkerDocument($pdo, (int)$user['id'], 'certification', $_POST, $_FILES['certificate'] ?? []);
+    // Resolve the catalog before committing a file so a catalog error cannot hide a saved upload.
+    $svcStmt = $pdo->prepare('SELECT id, category_id, service_code, qualification_class
+        FROM service_catalog WHERE category_id=? AND is_active=1 AND available_for_new_bookings=1');
+    $svcStmt->execute([$categoryId]);
+    $services = $svcStmt->fetchAll(PDO::FETCH_ASSOC);
+    $input = $_POST;
+    if (in_array($submittedType, ['tesda_nc2','tesda_nc3'], true)) {
+        $input['issuing_body'] = 'TESDA';
+        $input['cert_name'] = profileText($input, 'cert_name', 150);
+        if (in_array($categoryId, [1,2,6], true)) {
+            if ($input['cert_name'] === '') throw new DomainException('Enter the qualification title printed on the TESDA certificate.');
+            $candidate = ['category_id'=>$categoryId, 'credential_type'=>$submittedType,
+                'issuing_body'=>'TESDA', 'cert_name'=>$input['cert_name']];
+            if ($services && !array_filter($services, static fn($service) => WorkerSpecificServiceManagement::canAttachCredential($service, $candidate))) {
+                throw new DomainException('This certificate title does not match the selected trade. Check the qualification and category.');
+            }
+        }
+    }
+    $certId = submitWorkerDocument($pdo, (int)$user['id'], 'certification', $input, $_FILES['certificate'] ?? []);
 
     $stmt = $pdo->prepare(
         'SELECT wc.id, wc.cert_name, wc.status, wc.category_id, wc.credential_type, wc.issuing_body, wc.regulatory_scope, wc.expiry_date, c.name AS category_name
@@ -67,35 +85,16 @@ try {
     }
 
     $matchingServiceIds = [];
-    $svcStmt = $pdo->prepare(
-        'SELECT id, category_id, name, qualification_class, required_trade_code
-         FROM service_catalog
-         WHERE is_active = 1 AND available_for_new_bookings = 1'
-    );
-    $svcStmt->execute();
-    foreach ($svcStmt->fetchAll(PDO::FETCH_ASSOC) as $service) {
-        $role = null;
-        if (($service['qualification_class'] ?? '') === 'professional_authorization') {
-            $credType = (string)($credential['credential_type'] ?? '');
-            if ($credType === 'prc_license') {
-                $role = 'professional_authorization';
-            } elseif (in_array($credType, ['tesda_nc2', 'tesda_nc3', 'denr_emb_clearance', 'contractor_license'], true)) {
-                $role = 'technical_competency';
-            } else {
-                continue;
-            }
-        } elseif (($service['qualification_class'] ?? '') === 'technical_competency') {
-            $role = 'technical_competency';
+    foreach ($services as $service) {
+        if (WorkerSpecificServiceManagement::canAttachCredential($service, $credential)) {
+            $matchingServiceIds[] = (int)$service['id'];
         }
-        if ($role !== null && !WorkerSpecificServiceManagement::credentialMatchesServiceCompetency($service, $credential, $role)) {
-            continue;
-        }
-        $matchingServiceIds[] = (int)$service['id'];
     }
 
     echo json_encode([
         'success' => true,
-        'message' => 'Credential uploaded and ready to attach to your application.',
+        'message' => $matchingServiceIds ? 'Credential saved and available for matching services.'
+            : 'Credential saved for review. No current services match this document.',
         'credential' => [
             'id' => (int)$credential['id'],
             'cert_name' => (string)$credential['cert_name'],

@@ -156,7 +156,10 @@ window.FixItDiscoveryMount = function () {
         locationActions.appendChild(button);
         return button;
     };
+    let pinVersion = 0;
     const applyDestinationPin = (lat, lng, confirmed, shouldAutofill = false) => {
+        pinVersion++;
+        destPinAutofill?.cancel();
         const latField = document.getElementById('step2LatInput');
         const lngField = document.getElementById('step2LngInput');
         if (latField) latField.value = String(lat);
@@ -182,6 +185,7 @@ window.FixItDiscoveryMount = function () {
     });
     savedButton.disabled = form.dataset.hasSavedPin !== '1';
     locationButton('Enter another address', () => {
+        pinVersion++;
         ['step2Barangay', 'step2Street', 'step2Landmark'].forEach(id => { document.getElementById(id).value = ''; });
         window.FixItPinAutofill?.syncSelectDisplay?.(document.getElementById('step2Barangay'));
         destPinAutofill?.cancel();
@@ -196,19 +200,26 @@ window.FixItDiscoveryMount = function () {
     });
     const currentButton = locationButton('Use current location', () => {
         if (!navigator.geolocation) { showStep2Error('Device location is unavailable. Enter the service address and tap the map.'); return; }
+        const requestedVersion = pinVersion;
         currentButton.disabled = true;
-        navigator.geolocation.getCurrentPosition(position => {
+        currentButton.textContent = 'Locating…';
+        const finishLocating = () => {
             currentButton.disabled = false;
+            currentButton.textContent = 'Use current location';
+            return active && requestedVersion === pinVersion;
+        };
+        navigator.geolocation.getCurrentPosition(position => {
+            if (!finishLocating()) return;
             const { latitude, longitude } = position.coords;
             if (!isInBacolod(latitude, longitude)) { showStep2Error('Your current location is outside Bacolod City. Enter a service address and tap the map.'); return; }
-            ['step2Barangay', 'step2Street', 'step2Landmark'].forEach(id => { document.getElementById(id).value = ''; });
-            window.FixItPinAutofill?.syncSelectDisplay?.(document.getElementById('step2Barangay'));
             applyDestinationPin(latitude.toFixed(6), longitude.toFixed(6), true, true);
             document.getElementById('step2Barangay')?.focus();
-        }, () => {
-            currentButton.disabled = false;
-            showStep2Error('Device location could not be read. Enter the service address and tap the map.');
-        }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+        }, error => {
+            if (!finishLocating()) return;
+            showStep2Error(error?.code === 1
+                ? 'Allow location access in your browser settings or place the pin on the map.'
+                : 'Could not get your current location. Try again or place the pin on the map.');
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
     locationGroup.insertBefore(locationActions, addressSection);
     const specificDateField = document.getElementById('discoveryDateInput')?.closest('.filter-item-wrap');
@@ -223,6 +234,10 @@ window.FixItDiscoveryMount = function () {
         workerPane.insertBefore(comparisonToggle, detailsGrid);
         workerPane.insertBefore(workerComparison, detailsGrid);
     }
+    const projectDays = document.getElementById('guidedWorkDays');
+    projectDays?.addEventListener('input', relockStepsAfterStep1);
+    projectDays?.addEventListener('change', relockStepsAfterStep1);
+    const projectSchedule = () => projectDays?.input.value ? JSON.parse(projectDays.input.value) : [];
     if (suggestionsButton && suggestionsList && step2Footer) {
         workerPane.insertBefore(suggestionsButton, comparisonToggle);
         workerPane.insertBefore(suggestionsList, comparisonToggle);
@@ -479,7 +494,12 @@ window.FixItDiscoveryMount = function () {
         const d = document.getElementById('step2DatePicker')?.value || '';
         const t = document.getElementById('step2SlotPicker')?.value || '';
         const prefInput = document.getElementById('guidedPreferredAtInput');
+        if (projectDays?.input.value) {
+            prefInput.value = projectSchedule()[0].scheduled_at;
+            return;
+        }
         if (prefInput) prefInput.value = d && t ? `${d} ${t}:00` : '';
+        document.getElementById('guidedWorkDays')?.selectStart(prefInput?.value || '');
     }
 
     function syncRequestedAtFromSelection() {
@@ -500,6 +520,7 @@ window.FixItDiscoveryMount = function () {
         const preferredAt = document.getElementById('guidedPreferredAtInput');
         const requestedAt = document.getElementById('guidedRequestedAtInput');
         if (preferredAt) preferredAt.value = '';
+        document.getElementById('guidedWorkDays')?.selectStart('');
         if (requestedAt) requestedAt.value = '';
         step2Eligible = false;
         if (nextWorkerAction) nextWorkerAction.disabled = true;
@@ -527,6 +548,8 @@ window.FixItDiscoveryMount = function () {
         const help = document.getElementById('step2SchedulingHelp');
         const specificRow = document.getElementById('step2SpecificDateTimeRow');
         const flexible = mode !== 'specific';
+        projectDays?.setGuidedMode(mode === 'multi_day');
+        if (help) help.hidden = mode === 'multi_day';
 
         document.getElementById('discoveryDateInput')?.closest('.filter-item-wrap')?.toggleAttribute('hidden', mode !== 'specific');
         document.getElementById('discoverySlotInput')?.closest('.filter-item-wrap')?.toggleAttribute('hidden', mode !== 'specific');
@@ -800,8 +823,9 @@ window.FixItDiscoveryMount = function () {
         const workerId = selectedWorker?.id;
         syncPreferredAt();
         if (!selectedWorker) return;
-        const d = document.getElementById('step2DatePicker')?.value || '';
-        const t = document.getElementById('step2SlotPicker')?.value || '';
+        const days = projectSchedule();
+        const d = days[0]?.scheduled_at.slice(0,10) || document.getElementById('step2DatePicker')?.value || '';
+        const t = days[0]?.scheduled_at.slice(11,16) || document.getElementById('step2SlotPicker')?.value || '';
         const notice = document.getElementById('step2RevalidateNotice');
         step2Eligible = false;
         if (nextWorkerAction) nextWorkerAction.disabled = true;
@@ -817,6 +841,10 @@ window.FixItDiscoveryMount = function () {
             lat: document.getElementById('step2LatInput')?.value || '',
             lng: document.getElementById('step2LngInput')?.value || '',
         });
+        if (days.length) {
+            params.set('scheduling_mode','multi_day');
+            location.set('work_days', projectDays.input.value);
+        }
         try {
             const resp = await fetch(`${form.dataset.api}?${params.toString()}`, {
                 method: 'POST', body: location, signal: lifecycle.signal,
@@ -828,6 +856,10 @@ window.FixItDiscoveryMount = function () {
                 ? data.workers.filter(worker => worker.is_available || worker.accepts_advance_booking)
                 : [];
             const match = workers.find(w => Number(w.id) === Number(selectedWorker.id));
+            if (days.length && (!resp.ok || !match)) {
+                showStep2Error(data.error || 'This worker is no longer available for every workday. Choose another worker or edit the schedule in Step 1.', notice);
+                return;
+            }
             if (!resp.ok || !match) {
                 step2Eligible = false;
                 if (nextWorkerAction) nextWorkerAction.disabled = true;
@@ -851,7 +883,7 @@ window.FixItDiscoveryMount = function () {
                 if (notice) {
                     notice.classList.replace('alert-danger', 'alert-info');
                     notice.hidden = false;
-                    notice.textContent = `${selectedWorker.name} is available for ${d} at ${t}.`;
+                    notice.textContent = days.length ? `${selectedWorker.name} is available for all ${days.length} workdays.` : `${selectedWorker.name} is available for ${d} at ${t}.`;
                 }
             }
         } catch (err) {
@@ -918,8 +950,9 @@ window.FixItDiscoveryMount = function () {
                     ? `Preference: ${preferredDate}, ${preferredPeriod.toLowerCase()}`
                     : 'Preference: next available appointment';
             [
-                preference,
-                `Proposed appointment (not reserved): ${appointmentLabel(pref)}${selectedSuggestionKind === 'alternative' ? ' (alternative)' : ''}`,
+                ...(mode === 'multi_day' ? [projectDays.message.textContent,
+                    ...projectSchedule().map(day => appointmentLabel(day.scheduled_at)+' · '+day.duration_minutes/60+' hours')] : [preference,
+                `Proposed appointment (not reserved): ${appointmentLabel(pref)}${selectedSuggestionKind === 'alternative' ? ' (alternative)' : ''}`]),
                 `Address: ${street}, ${landmark}, ${brgy}, Bacolod City`,
                 `Recipient: ${recType}`
             ].forEach(txt => {
@@ -1275,6 +1308,7 @@ window.FixItDiscoveryMount = function () {
             : mode === 'preferred_period' ? (document.getElementById('step2PreferredDate')?.value || '') : '';
         const t = mode === 'specific' ? (document.getElementById('discoverySlotInput')?.value || '') : '';
         params.set('scheduling_mode', mode);
+        if (mode === 'multi_day') location.set('work_days', projectDays.input.value);
         if (mode === 'preferred_period') params.set('preferred_period', document.getElementById('step2PreferredPeriod')?.value || 'anytime');
         if (d) params.set('date', d);
         if (t) params.set('slot', t);
@@ -1318,7 +1352,18 @@ window.FixItDiscoveryMount = function () {
         customerMarker = L.marker([INITIAL_LAT, INITIAL_LNG], {
             icon: createPinIcon('#0284C7', null),
             title: 'Service destination',
+            draggable: true
         }).addTo(map);
+        customerMarker.on('dragend', () => {
+            const {lat,lng} = customerMarker.getLatLng();
+            if (!isInBacolod(lat,lng)) {
+                customerMarker.setLatLng([Number(latInput.value) || INITIAL_LAT, Number(lngInput.value) || INITIAL_LNG]);
+                setNotice('Pin must be inside Bacolod City service boundaries.', 'warning');
+                return;
+            }
+            applyDestinationPin(lat.toFixed(6),lng.toFixed(6),true,true);
+            goToStep(1);
+        });
         if (!HAS_SAVED_PIN) customerMarker.setOpacity(0);
         updateStatusLine(INITIAL_LAT, INITIAL_LNG, HAS_SAVED_PIN ? 'Saved service destination' : 'Bacolod City center');
 
@@ -1501,6 +1546,7 @@ window.FixItDiscoveryMount = function () {
     document.getElementById('step2PreferredDate')?.addEventListener('change', () => { resetScheduleSuggestions(); relockStepsAfterStep1(); });
     document.getElementById('step2PreferredPeriod')?.addEventListener('change', () => { resetScheduleSuggestions(); relockStepsAfterStep1(); });
     ['step2Barangay', 'step2Street', 'step2Landmark'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', () => { pinVersion++; });
         document.getElementById(id)?.addEventListener('change', relockStepsAfterStep1);
     });
     (() => {
@@ -1599,6 +1645,9 @@ window.FixItDiscoveryMount = function () {
         }
         const modeField = document.getElementById('step2SchedulingMode');
         const mode = modeField?.value || '';
+        if (mode === 'multi_day' && !projectDays.valid()) {
+            return fail(projectDays.message.textContent, projectDays.start.value ? projectDays.end : projectDays.start);
+        }
         if (!mode) return fail('Choose a scheduling preference.', document.querySelector('input[name="visible_scheduling_mode"]'));
         if (mode === 'specific') {
             if (!document.getElementById('discoveryDateInput')?.value) return fail('Choose your preferred date.', document.getElementById('discoveryDateInput'));
@@ -1796,6 +1845,7 @@ window.FixItDiscoveryMount = function () {
     updateLiveQuoteEstimator();
     return () => {
         active = false;
+        destPinAutofill?.destroy();
         lifecycle.abort();
         mapResize.disconnect();
         timers.forEach(clearTimeout);

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/BookingWorkDays.php';
 require_once __DIR__ . '/../numeric_validation.php';
 
 final class BookingPricing {
@@ -142,7 +143,16 @@ final class BookingPricing {
         $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
         $dbPort = (int)$pdo->query('SELECT @@port')->fetchColumn();
         $explicitCutover = defined('SPECIFIC_QUOTE_CUTOVER_ENABLED') && SPECIFIC_QUOTE_CUTOVER_ENABLED === true;
-        if ($explicitCutover) {
+        $localDemo = defined('FIXITPRO_LOCAL_QUOTATIONS') && FIXITPRO_LOCAL_QUOTATIONS === true
+            && defined('APP_ENV') && APP_ENV === 'development'
+            && getenv('FIXITPRO_DEMO_MODE') === 'true'
+            && defined('DB_HOST') && DB_HOST === '127.0.0.1'
+            && defined('DB_PORT') && $dbPort === (int)DB_PORT
+            && defined('DB_NAME') && $dbName === DB_NAME
+            && in_array($dbName, ['skilledworker_backupdb','skilledworker_backupdb_test'],true)
+            && (PHP_SAPI === 'cli' || in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1','::1'],true))
+            && BookingWorkDays::ready($pdo);
+        if ($explicitCutover && !$localDemo) {
             $isAuthorizedWorkspace = self::isAuthorizedWorkspaceRoot();
             $isNonProd = !defined('APP_ENV') || APP_ENV !== 'production';
             if (!$isAuthorizedWorkspace
@@ -151,7 +161,7 @@ final class BookingPricing {
                 || $dbPort !== 3307) {
                 return false;
             }
-        } else {
+        } elseif (!$explicitCutover) {
             if (getenv('FIXITPRO_PHASE3B_TEST') !== '1') {
                 return false;
             }

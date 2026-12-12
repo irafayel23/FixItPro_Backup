@@ -461,6 +461,10 @@ final class SpecificQuoteTravelService {
             }
             $this->p->prepare("UPDATE booking_travel_authorizations SET status='departed', departed_at=NOW(), departed_at_ms=? WHERE id=? AND status='confirmed'")
                 ->execute([$nowMs, (int)$auth['id']]);
+            if (BookingWorkDays::ready($this->p)) {
+                $this->p->prepare("UPDATE booking_work_days SET travel_id=? WHERE booking_id=? AND quotation_id=? AND scheduled_at=? AND completed_at IS NULL")
+                    ->execute([$auth['id'],$bookingId,$b['accepted_quotation_id'],$b['scheduled_at']]);
+            }
             $this->history($b, $uid, 'worker', 'accepted', 'Worker departed after customer readiness authorization.');
             $this->notify((int)$b['customer_id'], 'Worker Has Departed', "Booking #{$bookingId}: Your worker has departed for your service location (ETA ~{$auth['estimated_travel_minutes']} min).", "quote-travel-departed:{$auth['id']}:customer");
             return 'accepted';
@@ -966,6 +970,35 @@ final class SpecificQuoteTravelService {
         return $value;
     }
 
+    public function finishWorkDay(int $bookingId,int $dayId,string $notes): void {
+        $this->atomic(function () use ($bookingId,$dayId,$notes) {
+            $actor=$this->actor(['worker']);
+            $uid=(int)$actor['id'];
+            $b=$this->lockBooking($bookingId,'worker',$uid);
+            BookingCancellation::assertNotHeld($this->p,$b);
+            $days=BookingWorkDays::pending($this->p,$b);
+            if (!$actor['is_verified'] || $b['status']!=='in_progress' || count($days)<2
+                || (int)$days[0]['id']!==$dayId || $days[0]['scheduled_at']!==$b['scheduled_at'])
+                throw new DomainException('Refresh the current workday before continuing.',409);
+            $progress=trim($notes);
+            if ($progress==='' || mb_strlen($progress)>1000) throw new DomainException('Enter up to 1,000 characters of progress.');
+            $close=$this->p->prepare("UPDATE booking_travel_authorizations SET status='withdrawn',withdrawn_at=NOW(),
+                withdrawn_by=?,withdrawal_reason='Workday finished' WHERE id=? AND booking_id=? AND status='departed'
+                AND work_started_at IS NOT NULL AND completion_status='none'");
+            $close->execute([$uid,$days[0]['travel_id'],$bookingId]);
+            if ($close->rowCount()!==1) throw new DomainException('Start work before closing the day.',409);
+            $this->p->prepare('UPDATE booking_work_days SET progress_notes=?,completed_at=NOW() WHERE id=?')
+                ->execute([$progress,$dayId]);
+            $next=$days[1]['scheduled_at'];
+            $this->p->prepare("UPDATE bookings SET scheduled_at=?,status='accepted',started_at=NULL,
+                travel_started_at=NULL,travel_started_at_ms=NULL,arrival_method=NULL,arrival_verified_at=NULL,
+                arrival_lat=NULL,arrival_lng=NULL,arrival_accuracy_m=NULL,arrival_distance_m=NULL WHERE id=?")
+                ->execute([$next,$bookingId]);
+            $this->history($b,$uid,'worker','accepted',"Workday finished. Next visit: $next.");
+            $this->notify((int)$b['customer_id'],'Workday completed',"Booking #{$bookingId}: Progress recorded. Next visit: $next.","workday:$dayId:complete");
+        });
+    }
+
     public function submitCompletionReport(int $bookingId, array $serviceOutcomes, string $notes = '', ?array $proofImageFile = null, bool $recordQuantityDetails = false): array {
         $proofPath = null;
         try {
@@ -983,6 +1016,8 @@ final class SpecificQuoteTravelService {
                 $uid = (int)$u['id'];
                 $b = $this->lockBooking($bookingId, 'worker', $uid);
                 BookingCancellation::assertNotHeld($this->p, $b);
+                if (count(BookingWorkDays::pending($this->p,$b))>1)
+                    throw new DomainException('Finish each workday before submitting the final project report.',409);
                 if (($b['status'] ?? '') !== 'in_progress' || empty($b['started_at']) || empty($b['accepted_quotation_id'])) {
                     throw new DomainException('Work must be in progress before submitting a completion report.', 409);
                 }
@@ -1165,6 +1200,10 @@ final class SpecificQuoteTravelService {
             $updBook->execute([$bookingId]);
             if ($updBook->rowCount() !== 1) {
                 throw new DomainException('Booking changed during completion confirmation.', 409);
+            }
+            if (BookingWorkDays::ready($this->p)) {
+                $this->p->prepare('UPDATE booking_work_days SET completed_at=NOW(),progress_notes=? WHERE booking_id=? AND quotation_id=? AND travel_id=? AND completed_at IS NULL')
+                    ->execute([mb_substr((string)$auth['worker_completion_notes'],0,1000),$bookingId,$b['accepted_quotation_id'],$auth['id']]);
             }
             require_once __DIR__ . '/SpecificQuoteSettlementService.php';
             (new SpecificQuoteSettlementService($this->p))->ensureFullCompletionSettlement($bookingId);

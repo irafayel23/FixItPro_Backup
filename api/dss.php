@@ -98,7 +98,7 @@ if ($rawLat !== null || $rawLng !== null) {
 if (array_key_exists('services',$_GET)) {
     requireLogin(ROLE_CUSTOMER);
     require_once __DIR__.'/../includes/classes/SpecificServiceDiscovery.php';
-    try { $result=SpecificServiceDiscovery::search($pdo,$_GET,$lat,$lng); }
+    try { $result=SpecificServiceDiscovery::search($pdo,['work_days'=>$_POST['work_days']??null]+$_GET,$lat,$lng); }
     catch(DomainException|InvalidArgumentException $e){http_response_code(422);$result=['workers'=>[],'count'=>0,'error'=>$e->getMessage()];}
     if(ob_get_length())ob_clean();echo json_encode($result,JSON_UNESCAPED_UNICODE);exit;
 }

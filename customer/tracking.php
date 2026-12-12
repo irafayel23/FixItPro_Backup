@@ -140,6 +140,10 @@ include __DIR__ . '/../includes/header.php';
 <?php if ($booking && ($booking['booking_model'] ?? 'legacy_hourly') === 'specific_quote' && !$trackingEligible): ?>
 <p id="lifecycleRefreshStatus" class="alert alert-info" role="status" aria-live="polite" hidden style="max-width:760px;margin:.75rem auto;"></p>
 <?php endif; ?>
+<?php
+require_once __DIR__.'/../includes/work_day_view.php';
+if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::rows($pdo,(int)$booking['id'],(int)$booking['accepted_quotation_id']),'Project progress',$booking['status']==='cancelled');
+?>
 <div class="page-header tracking-page-header">
   <div>
     <h1><?= svgIcon('map', 28) ?> Track Worker</h1>

@@ -662,7 +662,8 @@ class BookingService {
                 if ($minutes < 1 || empty($currentBooking['reservation_confirmed_at'])) {
                     throw new DomainException('An accepted quotation and confirmed reservation are required to reschedule.');
                 }
-                $durationOptions = ['duration_minutes' => $minutes];
+                $workDay = BookingWorkDays::replacement($this->pdo,$currentBooking,$proposedTime);
+                $durationOptions = ['duration_minutes' => (int)($workDay['duration_minutes'] ?? $minutes)];
                 $this->assertSpecificServicesEligibleForDate($currentBooking, substr($proposedTime, 0, 10));
             }
 
@@ -795,6 +796,8 @@ class BookingService {
                 if ($minutes < 1 || empty($currentBooking['reservation_confirmed_at'])) {
                     throw new DomainException('An accepted quotation and confirmed reservation are required to reschedule.');
                 }
+                $workDay = BookingWorkDays::replacement($this->pdo,$currentBooking,$currentBooking['proposed_time']);
+                $minutes = (int)($workDay['duration_minutes'] ?? $minutes);
                 $durationOptions = ['duration_minutes' => $minutes];
                 $this->assertSpecificServicesEligibleForDate($currentBooking, substr((string)$currentBooking['proposed_time'], 0, 10));
                 $currentBooking['estimated_duration_minutes'] = $minutes;
@@ -827,6 +830,10 @@ class BookingService {
                 BookingCancellation::acknowledge($this->pdo, $policy, $workerId, 'worker', (int)$currentBooking['id'], $currentBooking['proposed_policy_agreed_at']);
             }
             $newStatus = 'accepted';
+            if (!empty($workDay)) {
+                $this->pdo->prepare("UPDATE booking_work_days SET scheduled_at=? WHERE id=? AND completed_at IS NULL")
+                    ->execute([$currentBooking['proposed_time'],$workDay['id']]);
+            }
             $stmt = $this->pdo->prepare("UPDATE bookings SET scheduled_at=proposed_time, proposed_time=NULL, proposal_expires_at=NULL, reschedule_requested_by=NULL, pending_expires_at=NULL, travel_started_at=NULL, travel_started_at_ms=NULL, arrival_method=NULL, arrival_verified_at=NULL, arrival_lat=NULL, arrival_lng=NULL, arrival_accuracy_m=NULL, arrival_distance_m=NULL, updated_at=NOW() WHERE id=? AND status='reschedule_requested'");
             $stmt->execute([$currentBooking['id']]);
             if ($stmt->rowCount() !== 1) throw new DomainException('Booking changed while the replacement appointment was being reserved.', 409);

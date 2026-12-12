@@ -789,6 +789,7 @@ include __DIR__ . '/../includes/header.php';
   </script>
   <script src="<?= BASE_URL ?>/assets/js/service_area.js"></script>
   <script src="<?= BASE_URL ?>/assets/js/worker_profile_modal.js?v=<?= filemtime(__DIR__ . '/../assets/js/worker_profile_modal.js') ?>"></script>
+  <script src="<?= BASE_URL ?>/assets/js/pin_autofill.js?v=<?= filemtime(__DIR__ . '/../assets/js/pin_autofill.js') ?>"></script>
   <script src="<?= BASE_URL ?>/assets/js/booking.js?v=<?= filemtime(__DIR__ . '/../assets/js/booking.js') ?>"></script>
 <?php endif; ?>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

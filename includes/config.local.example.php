@@ -11,6 +11,9 @@ define('APP_ENV', 'development');
 define('APP_URL', 'http://localhost');
 define('BASE_URL', '/Skilledworkers2-backup-20261122');
 
+// Ubuntu example: provision this directory outside the web root, owned by www-data.
+// define('PRIVATE_STORAGE_PATH', '/var/lib/fixitpro/private');
+
 // Database Configuration (Optional overrides)
 // define('DB_HOST', '127.0.0.1');
 // define('DB_PORT', 3307);
@@ -36,6 +39,10 @@ define('LEGAL_CONTACT_EMAIL', 'privacy-contact@example.invalid');
 
 // Optional reverse geocoder must be self-hosted/private-network and Nominatim-compatible.
 // define('PRIVATE_REVERSE_GEOCODER_URL', 'http://127.0.0.1:8080/reverse');
+
+// Local loopback demo only: requires development mode, FIXITPRO_DEMO_MODE=true,
+// the workday migration and SPECIFIC_QUOTE_CUTOVER_ENABLED.
+// define('FIXITPRO_LOCAL_QUOTATIONS', true);
 
 // Unified Specific-Service Booking Cutover (disabled by default; enable only after owner approval and schema verification)
 // define('SPECIFIC_QUOTE_CUTOVER_ENABLED', true);

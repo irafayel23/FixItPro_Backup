@@ -182,9 +182,11 @@ tr:hover td { background: var(--bg-secondary); }
 .swal2-title { font-family: var(--font-display); color: var(--text-primary) !important; }
 .swal2-html-container { color: var(--text-secondary) !important; }
 .swal2-actions { gap: .5rem !important; }
-.swal2-confirm { background: var(--action-primary) !important; color: #fff !important; border-radius: 9999px !important; min-height: 44px; padding-inline: 1.25rem !important; font-weight: 600 !important; box-shadow: none !important; }
-.swal2-confirm:hover { background: var(--action-primary-hover) !important; }
-.swal2-confirm.sw-btn-confirm { background: var(--action-primary) !important; color: #fff !important; border-radius: 9999px !important; box-shadow: none !important; }
+.swal2-confirm { background: #047857 !important; color: #fff !important; border-radius: 9999px !important; min-height: 44px; padding-inline: 1.25rem !important; font-weight: 600 !important; box-shadow: none !important; }
+.swal2-confirm:hover { background: #065F46 !important; }
+.swal2-confirm.sw-btn-confirm { background: #047857 !important; color: #fff !important; border-radius: 9999px !important; box-shadow: none !important; }
+.swal2-confirm.sw-btn-danger { background: #EF4444 !important; }
+.swal2-confirm.sw-btn-danger:hover { background: #DC2626 !important; }
 .swal2-cancel, .swal2-deny { border-radius: 9999px !important; min-height: 44px; padding-inline: 1.15rem !important; font-weight: 600 !important; box-shadow: none !important; }
 .swal2-cancel { background: var(--bg-secondary) !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important; }
 .swal2-cancel.sw-btn-cancel { background: var(--bg-card) !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important; border-radius: 9999px !important; }

@@ -172,6 +172,8 @@ include __DIR__ . '/../includes/header.php';
     <a href="<?= BASE_URL ?>/admin/verifications.php?specific_services=1"><?= svgIcon('checkmark', 18) ?> Service qualifications <strong class="tabular-nums"><?= (int)$pendingSpecificApps ?></strong></a>
     <a href="<?= BASE_URL ?>/admin/complaints.php?status=unresolved"><?= svgIcon('siren', 18) ?> Complaints <strong class="tabular-nums"><?= (int)$openComplaints ?></strong></a>
     <a href="<?= BASE_URL ?>/admin/accountability.php"><?= svgIcon('alert', 18) ?> Accountability review <strong class="tabular-nums"><?= (int)$accountabilityActionable ?></strong></a>
+    <a href="<?= BASE_URL ?>/admin/reports.php?type=cancellation&amp;attention=1"><?= svgIcon('alert', 18) ?> Cancellation decisions <strong class="tabular-nums"><?= (int)$queueCounts['cancellations_pending'] ?></strong></a>
+    <a href="<?= BASE_URL ?>/admin/reports.php?type=completion&amp;attention=1"><?= svgIcon('clipboard', 18) ?> Completion disputes <strong class="tabular-nums"><?= (int)$queueCounts['completion_pending'] ?></strong></a>
     <a href="<?= BASE_URL ?>/admin/account_deletion_requests.php"><?= svgIcon('users', 18) ?> Account requests <strong class="tabular-nums"><?= (int)$pendingAccountDeletions ?></strong></a>
     <a href="<?= BASE_URL ?>/admin/complaints.php?tab=reports"><?= svgIcon('star', 18) ?> Review moderation <strong class="tabular-nums"><?= (int)$pendingReviewReports ?></strong></a>
     <a href="<?= BASE_URL ?>/admin/portfolio.php?status=pending"><?= svgIcon('image', 18) ?> Portfolio moderation <strong class="tabular-nums"><?= (int)$pendingPortfolio ?></strong></a>

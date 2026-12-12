@@ -1348,7 +1348,7 @@ include __DIR__ . '/../includes/header.php';
 let lastCredentialsTrigger = null;
 
 function openCredentialsModal(categoryId = null) {
-  window.location.href = '<?= e(BASE_URL) ?>/worker/verification.php' + (categoryId !== null ? '?category=' + encodeURIComponent(categoryId) : '') + '#trade-credentials';
+  window.location.href = '<?= e(BASE_URL) ?>/worker/profile.php?specific_services=1' + (categoryId !== null ? '&category=' + encodeURIComponent(categoryId) : '') + '#category-credentials';
 }
 
 function closeCredentialsModal() {
@@ -1503,6 +1503,9 @@ document.addEventListener('DOMContentLoaded', function() {
     let marker = null;
     const workerPinAutofill = window.FixItPinAutofill?.create({
         barangaySelect: brgySelect,
+        addressInput: document.getElementById('address'),
+        barangayCoordinates: <?= json_encode(getBacolodBarangayCoordinates()) ?>,
+        statusEl: statusText,
         onFilled: ({ barangay, street }) => {
             const place = [street, barangay, 'Bacolod City'].filter(Boolean).join(', ');
             if (place && latInput.value && lngInput.value) {
@@ -1512,7 +1515,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }) || null;
 
+    let pinVersion = 0;
+    document.getElementById('address')?.addEventListener('input', () => { pinVersion++; });
     function updatePin(lat, lng, shouldAutofill = false) {
+        pinVersion++;
         if (!window.FixItServiceArea.contains(lat, lng, boundary)) {
             workerPinAutofill?.cancel();
             statusText.textContent = 'Choose a base service location inside Bacolod City.';
@@ -1554,7 +1560,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const bLat = parseFloat(opt.dataset.lat);
         const bLng = parseFloat(opt.dataset.lng);
         map.setView([bLat, bLng], 14);
-        updatePin(bLat, bLng, false);
+        updatePin(bLat, bLng, true);
     });
 
     btnClear.addEventListener('click', function() {
@@ -1565,7 +1571,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         latInput.value = '';
         lngInput.value = '';
+        pinVersion++;
         brgySelect.value = '';
+        window.FixItPinAutofill?.syncSelectDisplay(brgySelect);
+        document.getElementById('address').value = '';
         statusText.textContent = 'Pin cleared. Click on the map or select a Barangay.';
         statusText.className = 'pin-status-pill is-warning';
     });
@@ -1579,6 +1588,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             return;
         }
+        const requestedVersion = pinVersion;
         btnUseLoc.disabled = true;
         btnUseLoc.textContent = 'Locating...';
 
@@ -1586,10 +1596,11 @@ document.addEventListener('DOMContentLoaded', function() {
             function(pos) {
                 btnUseLoc.disabled = false;
                 btnUseLoc.innerHTML = '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg> Use Current Location';
+                if (requestedVersion !== pinVersion) return;
                 const lat = pos.coords.latitude;
                 const lng = pos.coords.longitude;
-                map.setView([lat, lng], 15);
                 updatePin(lat, lng, true);
+                if (window.FixItServiceArea.contains(lat, lng, boundary)) map.setView([lat, lng], 15);
             },
             function(err) {
                 btnUseLoc.disabled = false;

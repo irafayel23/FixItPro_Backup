@@ -3,14 +3,6 @@
 
     const DEFAULT_DEBOUNCE_MS = 350;
     const FETCH_TIMEOUT_MS = 4500;
-    const STREET_KEYS = ['road', 'pedestrian', 'street', 'residential', 'footway', 'path', 'subdivision', 'purok', 'sitio'];
-    const BARANGAY_KEYS = ['suburb', 'quarter', 'neighbourhood', 'village', 'hamlet', 'locality', 'city_district'];
-    const LANDMARK_KEYS = ['amenity', 'building', 'shop', 'leisure', 'tourism', 'office', 'craft', 'subdivision', 'neighbourhood'];
-
-    function cleanPart(value) {
-        return typeof value === 'string' ? value.trim() : '';
-    }
-
     function normalizeBarangay(value) {
         return String(value || '')
             .normalize('NFD')
@@ -19,26 +11,6 @@
             .replace(/^\s*(barangay|brgy\.?)\s*/i, '')
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '');
-    }
-
-    function matchBarangayOption(select, candidates) {
-        if (!select) return null;
-        const normalizedCandidates = candidates.map(normalizeBarangay).filter(Boolean);
-        if (!normalizedCandidates.length) return null;
-        const options = Array.from(select.options || []).filter(opt => opt.value);
-        for (const candidate of normalizedCandidates) {
-            const exact = options.filter(opt => normalizeBarangay(opt.value) === candidate);
-            if (exact.length === 1) return exact[0].value;
-        }
-        for (const candidate of normalizedCandidates) {
-            if (candidate.length < 4) continue;
-            const partial = options.filter(opt => {
-                const normOpt = normalizeBarangay(opt.value);
-                return normOpt.length >= 4 && (normOpt.includes(candidate) || candidate.includes(normOpt));
-            });
-            if (partial.length === 1) return partial[0].value;
-        }
-        return null;
     }
 
     function haversineKm(lat1, lng1, lat2, lng2) {
@@ -82,62 +54,6 @@
         }
 
         return bestName;
-    }
-
-    function extractAddressParts(payload, lat, lng, barangaySelect, barangayCoordinates) {
-        const address = payload && typeof payload.address === 'object' ? payload.address : {};
-        const houseNo = cleanPart(address.house_number || address.house_name || '');
-        let road = '';
-        for (const key of STREET_KEYS) {
-            const v = cleanPart(address[key]);
-            if (v) {
-                road = v;
-                break;
-            }
-        }
-        const street = [houseNo, road].filter(Boolean).join(' ').trim();
-
-        const brgyCandidates = BARANGAY_KEYS.map(k => cleanPart(address[k])).filter(Boolean);
-        let barangay = matchBarangayOption(barangaySelect, brgyCandidates);
-        if (!barangay) {
-            const displayTokens = cleanPart(payload?.display_name || '')
-                .split(',')
-                .map(cleanPart)
-                .filter(Boolean);
-            barangay = matchBarangayOption(barangaySelect, displayTokens);
-        }
-        let usedNearestFallback = false;
-        if (!barangay) {
-            barangay = nearestBarangay(lat, lng, barangaySelect, barangayCoordinates);
-            usedNearestFallback = Boolean(barangay);
-        }
-
-        let landmark = cleanPart(payload?.name || '');
-        const normLandmark = normalizeBarangay(landmark);
-        const normStreet = normalizeBarangay(street);
-        const normBrgy = normalizeBarangay(barangay || '');
-        if (!landmark || normLandmark === 'bacolod' || normLandmark === normStreet || (normBrgy && normLandmark === normBrgy)) {
-            landmark = '';
-            for (const key of LANDMARK_KEYS) {
-                const candidate = cleanPart(address[key]);
-                const normCandidate = normalizeBarangay(candidate);
-                if (candidate && normCandidate !== normStreet && (!normBrgy || normCandidate !== normBrgy)) {
-                    landmark = candidate;
-                    break;
-                }
-            }
-        }
-        if (!landmark) {
-            if (street) landmark = 'Near ' + street;
-            else if (barangay) landmark = 'Near ' + barangay;
-        }
-
-        return {
-            barangay: barangay || '',
-            street,
-            landmark,
-            source: usedNearestFallback ? 'nominatim_nearest_barangay' : 'nominatim'
-        };
     }
 
     function syncComboboxDisplay(select) {
@@ -187,114 +103,108 @@
         return true;
     }
 
-    function create(config = {}) {
-        const {
-            barangaySelect = null,
-            streetInput = null,
-            landmarkInput = null,
-            barangayCoordinates = null,
-            statusEl = null,
-            debounceMs = DEFAULT_DEBOUNCE_MS,
-            onFilled = null
-        } = config;
-
-        let timer = null;
-        let controller = null;
-        let sequence = 0;
-
-        function setStatus(state, text) {
-            if (!statusEl) return;
-            if ('state' in (statusEl.dataset || {})) statusEl.dataset.state = state;
-            else if (statusEl.dataset) statusEl.dataset.state = state;
-            statusEl.textContent = text;
+    // Only the citywide index is downloaded. All point matching stays on the device.
+    let cityIndex;
+    function loadIndex() {
+        const base = document.querySelector('meta[name="base-url"]')?.content || '';
+        if (!cityIndex) {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+            cityIndex = fetch(base + '/assets/data/bacolod-streets.json', {signal: controller.signal})
+                .then(response => {
+                    if (!response.ok) throw new Error('Street index unavailable');
+                    return response.json();
+                })
+                .catch(error => { cityIndex = null; throw error; })
+                .finally(() => clearTimeout(timeout));
         }
-
-        function cancel() {
-            sequence++;
-            if (timer !== null) {
-                clearTimeout(timer);
-                timer = null;
-            }
-            if (controller) {
-                controller.abort();
-                controller = null;
-            }
-        }
-
-        async function runLookup(lat, lng, requestId) {
-            controller = new AbortController();
-            const timeout = setTimeout(() => controller?.abort(), FETCH_TIMEOUT_MS);
-            try {
-                const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}&zoom=18&addressdetails=1`;
-                const res = await fetch(url, {
-                    headers: { Accept: 'application/json' },
-                    signal: controller.signal
-                });
-                if (!res.ok) throw new Error('Reverse geocode HTTP ' + res.status);
-                const payload = await res.json();
-                if (requestId !== sequence) return;
-
-                const parts = extractAddressParts(payload, lat, lng, barangaySelect, barangayCoordinates);
-                const brgyApplied = setSelectSilently(barangaySelect, parts.barangay);
-                if (streetInput && parts.street) streetInput.value = parts.street;
-                if (landmarkInput && parts.landmark) landmarkInput.value = parts.landmark;
-
-                const filledSummary = [parts.street, parts.barangay].filter(Boolean).join(', ');
-                if (parts.street || parts.landmark || brgyApplied) {
-                    setStatus(
-                        'success',
-                        filledSummary
-                            ? `Address filled from map pin (${filledSummary}) — review or edit if needed.`
-                            : 'Address filled from map pin — review or edit if needed.'
-                    );
-                } else {
-                    setStatus('idle', 'Pin placed inside Bacolod City. Please enter the street and landmark manually.');
-                }
-                onFilled?.(parts);
-            } catch (error) {
-                if (requestId !== sequence) return;
-                const fallbackBrgy = nearestBarangay(lat, lng, barangaySelect, barangayCoordinates);
-                const brgyApplied = setSelectSilently(barangaySelect, fallbackBrgy);
-                if (landmarkInput && fallbackBrgy && !String(landmarkInput.value || '').trim()) {
-                    landmarkInput.value = 'Near ' + fallbackBrgy;
-                }
-                if (brgyApplied) {
-                    setStatus('idle', `Offline fallback: nearest barangay set to ${fallbackBrgy} — please verify street and landmark.`);
-                } else {
-                    setStatus('idle', 'Map pin saved. Automatic address lookup is unavailable right now; please fill the address fields.');
-                }
-                onFilled?.({
-                    barangay: fallbackBrgy || '',
-                    street: '',
-                    landmark: fallbackBrgy ? 'Near ' + fallbackBrgy : '',
-                    source: 'offline_fallback'
-                });
-            } finally {
-                clearTimeout(timeout);
-                if (controller && requestId === sequence) controller = null;
-            }
-        }
-
-        function lookup(lat, lng) {
-            cancel();
-            const nLat = Number(lat);
-            const nLng = Number(lng);
-            if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return;
-            const requestId = ++sequence;
-            setStatus('loading', 'Looking up address for this map pin…');
-            timer = setTimeout(() => {
-                timer = null;
-                runLookup(nLat, nLng, requestId);
-            }, debounceMs);
-        }
-
-        return { lookup, cancel, _extractAddressParts: extractAddressParts, _nearestBarangay: nearestBarangay };
+        return cityIndex;
     }
 
-    window.FixItPinAutofill = {
-        create,
-        syncSelectDisplay: syncComboboxDisplay,
-        _extractAddressParts: extractAddressParts,
-        _nearestBarangay: nearestBarangay
-    };
+    // Project the pin onto each nearby line segment in local metres. Points use
+    // a single coordinate pair. Entries use GeoJSON longitude, latitude order.
+    function closestName(entries, lat, lng, radius) {
+        const scaleX = 111320 * Math.cos(lat * Math.PI / 180);
+        let best = radius * radius;
+        let name = '';
+        for (const row of entries) {
+            let x = (row[1] - lng) * scaleX;
+            let y = (row[2] - lat) * 110600;
+            for (let i = 1; i < row.length; i += 2) {
+                const bx = (row[i] - lng) * scaleX;
+                const by = (row[i+1] - lat) * 110600;
+                const dx = bx - x, dy = by - y;
+                const length2 = dx*dx + dy*dy;
+                const t = length2 ? Math.max(0, Math.min(1, -(x*dx + y*dy)/length2)) : 0;
+                const distance2 = (x + t*dx)**2 + (y + t*dy)**2;
+                if (distance2 < best) {
+                    best = distance2;
+                    name = row[0];
+                }
+                x = bx;
+                y = by;
+            }
+        }
+        return name;
+    }
+
+    function create(config = {}) {
+        const {barangaySelect, streetInput, landmarkInput, addressInput, houseInput, statusEl,
+            barangayCoordinates, onFilled, debounceMs = DEFAULT_DEBOUNCE_MS} = config;
+        let sequence = 0;
+        let timer;
+        function status(state, message) {
+            if (!statusEl) return;
+            statusEl.dataset.state = state;
+            statusEl.textContent = message;
+        }
+        function cancel() {
+            sequence++;
+            clearTimeout(timer);
+            if (statusEl?.dataset.state === 'loading') status('idle', '');
+        }
+        const fields = [barangaySelect, streetInput, landmarkInput, addressInput, houseInput];
+        for (const field of fields) {
+            field?.addEventListener('input', cancel);
+        }
+        function lookup(lat, lng) {
+            cancel();
+            lat = Number(lat);
+            lng = Number(lng);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            const request = sequence;
+            for (const field of [streetInput, landmarkInput, addressInput, houseInput]) {
+                if (field) field.value = '';
+            }
+            if (barangaySelect) {
+                barangaySelect.value = '';
+                syncComboboxDisplay(barangaySelect);
+            }
+            status('loading', 'Finding the address at this pin…');
+            timer = setTimeout(async () => {
+                const data = await loadIndex().catch(() => null);
+                if (sequence !== request) return;
+                const coords = data ? {...barangayCoordinates, ...data.places} : barangayCoordinates;
+                const suggestion = nearestBarangay(lat, lng, barangaySelect, coords);
+                const barangay = setSelectSilently(barangaySelect, suggestion) ? barangaySelect.value : '';
+                const street = data ? closestName(data.roads, lat, lng, 100) : '';
+                const nearby = data ? closestName(data.landmarks, lat, lng, 80) : '';
+                const landmark = nearby ? 'Near ' + nearby : '';
+                if (streetInput) streetInput.value = street;
+                if (landmarkInput) landmarkInput.value = landmark;
+                if (addressInput) addressInput.value = [street, barangay, 'Bacolod City'].filter(Boolean).join(', ');
+                status('idle', street
+                    ? 'Suggested from nearby map features. Verify the street and barangay and add any missing details.'
+                    : 'Street unavailable here. Check the nearest barangay and enter the street manually.');
+                onFilled?.({street, barangay, landmark});
+            }, debounceMs);
+        }
+        function destroy() {
+            cancel();
+            for (const field of fields) field?.removeEventListener('input', cancel);
+        }
+        return {lookup, cancel, destroy};
+    }
+
+    window.FixItPinAutofill = {create, syncSelectDisplay: syncComboboxDisplay};
 })();

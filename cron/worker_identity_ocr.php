@@ -96,13 +96,16 @@ $pdo = new PDO(
 
 // 2. Strict identity verification of connected database
 $identity = $pdo->query('SELECT DATABASE() db, @@port port, @@datadir dir')->fetch();
+$expectedDirectory = PHP_OS_FAMILY === 'Linux'
+    ? rtrim($identity['dir'], '/') === '/var/lib/mysql'
+    : strcasecmp(rtrim(str_replace('/', '\\', $identity['dir']), '\\'), 'C:\\xampp\\mysql\\data') === 0;
 if ($identity['db'] !== $database || $identity['db'] === 'skilledworkers' || (int)$identity['port'] !== (int)DB_PORT
-    || strcasecmp(rtrim(str_replace('/', '\\', $identity['dir']), '\\'), 'C:\\xampp\\mysql\\data') !== 0) {
+    || !$expectedDirectory) {
     throw new RuntimeException("Database identity check failed. Refusing execution against: {$identity['db']}");
 }
 
 // 3. Tesseract executable verification
-$exe = 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe';
+$exe = PHP_OS_FAMILY === 'Linux' ? '/usr/bin/tesseract' : 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe';
 if (!is_file($exe)) {
     throw new RuntimeException('Tesseract executable is unavailable at ' . $exe);
 }
@@ -224,7 +227,9 @@ try {
 
     // Direct logging when executed via windowless php-win.exe (isolated duplicate log path)
     if ($mode === '--production' && (str_contains(PHP_BINARY, 'php-win') || getenv('FIXITPRO_DIRECT_LOG') === '1')) {
-        $logFile = 'C:\\xampp\\logs\\fixitpro_backup\\ocr_scheduler.log';
+        $logFile = PHP_OS_FAMILY === 'Linux'
+            ? PRIVATE_STORAGE_PATH . '/ocr_scheduler.log'
+            : 'C:\\xampp\\logs\\fixitpro_backup\\ocr_scheduler.log';
         if (!is_dir(dirname($logFile))) {
             @mkdir(dirname($logFile), 0777, true);
         }

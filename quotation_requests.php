@@ -2,6 +2,7 @@
 require_once __DIR__.'/includes/auth.php';
 requireLogin();require_once __DIR__.'/includes/classes/QuotationRequestService.php';require_once __DIR__.'/includes/classes/BookingCancellation.php';require_once __DIR__.'/includes/classes/SpecificQuoteTravelService.php';
 $pdo=getDB();$requestsEnabled=QuotationRequestService::enabled($pdo);
+require_once __DIR__.'/includes/work_day_view.php';
 $actor=getCurrentUser();$role=$actor['role'];if(!in_array($role,['customer','worker','admin'],true)){http_response_code(403);exit;}
 $newCancellationPolicy=null;
 $newCancellationPolicyUnavailable=false;
@@ -179,12 +180,14 @@ $requestChoice=static function(array $s,bool $checked):string {
   </div>
   <input type="hidden" id="req-preferred-at" name="preferred_at" value="<?= e($selectedSuggestionAt) ?>">
   <input type="hidden" id="req-requested-at" name="requested_at" value="<?= e($requestedAt) ?>">
+  <?php workDayEditor(); ?>
   <div class="quick-schedule-suggestions" id="req-suggestions" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 </fieldset>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.75rem;margin-bottom:1rem;">
 <label>Barangay<select class="form-control" name="barangay"><?php foreach(customerProfileBarangays() as $b):?><option <?= $b===($_POST['barangay']??$defaults['default_barangay']??'')?'selected':'' ?>><?= e($b) ?></option><?php endforeach ?></select></label>
 <?php foreach(['street'=>['Street',$defaultAddrParts['street']??''],'house_or_landmark'=>['House or landmark',$defaultLandmark]] as $field=>[$label,$value]):?><label><?= e($label) ?><input class="form-control" id="request-<?= $field ?>" name="<?= $field ?>" value="<?= e((string)($_POST[$field]??$value)) ?>" required></label><?php endforeach ?>
 </div>
+<button type="button" class="btn btn-ghost btn-sm" id="request-use-location">Use current location</button>
 <div id="request-map" style="height:280px;margin:.75rem 0;border-radius:var(--radius-md);overflow:hidden;border:1px solid var(--border);"></div>
 <p id="request-map-status" role="status" style="color:var(--text-secondary);font-size:.875rem;">Tap the map to refine the service pin, then confirm it below.</p>
 <details class="p6-disclosure quotation-coordinate-fallback" id="request-coordinate-fallback"><summary>Map unavailable? Enter the pin coordinates</summary><div class="quotation-coordinate-fields">
@@ -225,6 +228,7 @@ $requestChoice=static function(array $s,bool $checked):string {
 </div>
 <script src="<?= e(BASE_URL) ?>/assets/vendor/leaflet/leaflet.js"></script>
 <script src="<?= e(BASE_URL) ?>/assets/js/service_area.js"></script>
+<script src="<?= e(BASE_URL) ?>/assets/js/pin_autofill.js?v=<?= filemtime(__DIR__.'/assets/js/pin_autofill.js') ?>"></script>
 <script src="<?= e(BASE_URL) ?>/assets/js/map_controller.js?v=<?= filemtime(__DIR__ . '/assets/js/map_controller.js') ?>"></script>
 <script>
 const createForm=document.getElementById('create-quotation-request-form');
@@ -269,6 +273,7 @@ schedulingMode.addEventListener('change',invalidateSchedule);
 for(const field of [specificDate,specificSlot,preferredDateInput,preferredPeriodInput])field.addEventListener('change',invalidateSchedule);
 const selectSuggestion=(choice,button,buttons)=>{
   selectedAtInput.value=choice.scheduled_at;
+  createForm.querySelector('work-days')?.selectStart(choice.scheduled_at);
   buttons.forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
   scheduleHelp.textContent='Selected '+choice.label+'. This is a requested time, not a reservation; the appointment is confirmed only if you accept the worker’s quotation.';
 };
@@ -382,9 +387,46 @@ syncSchedulingMode();
 if(selectedAtInput.value)loadAppointmentSuggestions(true);
 const lat=document.getElementById('request-lat'),lng=document.getElementById('request-lng');
 const coordinateFallback=document.getElementById('request-coordinate-fallback'),mapStatus=document.getElementById('request-map-status');
+const requestLookup=window.FixItPinAutofill?.create({
+  barangaySelect:createForm.querySelector('[name=barangay]'),
+  streetInput:document.getElementById('request-street'),
+  landmarkInput:document.getElementById('request-house_or_landmark'),
+  barangayCoordinates:<?= json_encode(getBacolodBarangayCoordinates()) ?>,
+  statusEl:mapStatus
+});
+let displayPin, pinRevision=0;
+for (const field of createForm.querySelectorAll('[name=barangay], [name=street], [name=house_or_landmark]')) {
+  field.addEventListener('input',()=>{pinRevision++;});
+}
+function setRequestPin(latitude,longitude){
+  if(!window.FixItServiceArea?.contains(latitude,longitude,<?= json_encode(getBacolodBoundaryPolygon()) ?>)){
+    mapStatus.textContent='Choose a pin within Bacolod City.';
+    return false;
+  }
+  pinRevision++;
+  lat.value=latitude.toFixed(8);
+  lng.value=longitude.toFixed(8);
+  createForm.querySelector('[name=pin_confirmed]').checked=false;
+  displayPin?.(latitude,longitude);
+  requestLookup?.lookup(latitude,longitude);
+  return true;
+}
+document.getElementById('request-use-location').addEventListener('click',event=>{
+  const button=event.currentTarget;
+  if(!navigator.geolocation){mapStatus.textContent='Location unavailable. Place the pin manually.';return;}
+  const revision=pinRevision;
+  button.disabled=true;
+  navigator.geolocation.getCurrentPosition(position=>{
+    button.disabled=false;
+    if(revision===pinRevision)setRequestPin(position.coords.latitude,position.coords.longitude);
+  },()=>{
+    button.disabled=false;
+    if(revision===pinRevision)mapStatus.textContent='Allow location access or place the pin manually.';
+  },{enableHighAccuracy:true,timeout:10000});
+});
 for(const field of [lat,lng]){
   field.addEventListener('invalid',()=>{coordinateFallback.open=true;});
-  field.addEventListener('input',()=>{document.querySelector('[name=pin_confirmed]').checked=false;mapStatus.textContent='Pin coordinates changed. Confirm the destination below.';});
+  field.addEventListener('input',()=>{pinRevision++;requestLookup?.cancel();document.querySelector('[name=pin_confirmed]').checked=false;mapStatus.textContent='Pin coordinates changed. Confirm the destination below.';});
 }
 const recipientMode=document.getElementById('request-recipient-mode'),recipientDetails=document.getElementById('request-recipient-details');
 const syncRecipient=()=>{const adult=recipientMode.value==='adult';recipientDetails.hidden=!adult;recipientDetails.querySelectorAll('input').forEach(input=>{input.disabled=!adult;input.required=adult;});};
@@ -395,12 +437,17 @@ try{
     const tiles=window.FixItMap?window.FixItMap.attachTileLayer(map,'request-map',null)
       :L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);
     tiles?.on('tileerror',()=>{mapStatus.textContent='Map background unavailable. Verify the address and enter the pin coordinates below.';coordinateFallback.open=true;});
-    const marker=L.marker(map.getCenter()).addTo(map);
+    const marker=L.marker(map.getCenter(),{draggable:true}).addTo(map);
+    displayPin=(latitude,longitude)=>{marker.setLatLng([latitude,longitude]);map.panTo(marker.getLatLng());};
+    marker.on('dragend',()=>{
+      const point=marker.getLatLng();
+      if(!setRequestPin(point.lat,point.lng))marker.setLatLng([Number(lat.value)||10.6765,Number(lng.value)||122.9509]);
+    });
     if(window.FixItServiceArea) FixItServiceArea.addLandOverlay(map,<?= json_encode(getBacolodLandDisplay(), JSON_HEX_TAG|JSON_HEX_AMP) ?>);
     else L.polygon(<?= json_encode(getBacolodBoundaryPolygon()) ?>,{color:'#EA580C',weight:2,fillOpacity:.04}).addTo(map);
-    const syncManualPin=()=>{const latitude=Number(lat.value),longitude=Number(lng.value);if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180){marker.setLatLng([latitude,longitude]);map.panTo([latitude,longitude]);mapStatus.textContent='Pin moved to entered coordinates. Check the location and confirm it below.';}};
+    const syncManualPin=()=>setRequestPin(Number(lat.value),Number(lng.value));
     lat.addEventListener('change',syncManualPin);lng.addEventListener('change',syncManualPin);
-    map.on('click',ev=>{marker.setLatLng(ev.latlng);lat.value=ev.latlng.lat.toFixed(8);lng.value=ev.latlng.lng.toFixed(8);document.querySelector('[name=pin_confirmed]').checked=false;mapStatus.textContent='Pin moved. Check the location and confirm it below.';});
+    map.on('click',ev=>setRequestPin(ev.latlng.lat,ev.latlng.lng));
   }else{mapStatus.textContent='Map unavailable. Enter the pin coordinates below.';coordinateFallback.open=true;}
 }catch(e){mapStatus.textContent='Map unavailable. Enter the pin coordinates below.';coordinateFallback.open=true;}
 </script>
@@ -409,6 +456,8 @@ $partyStmt=$pdo->prepare('SELECT u_c.name AS customer_name, u_w.name AS worker_n
 $partyStmt->execute([(int)$detail['customer_id'],(int)$detail['worker_id']]);
 $parties=$partyStmt->fetch() ?: ['customer_name'=>'Customer','worker_name'=>'Worker'];
 $dStatus = (string)($detail['status'] ?? 'quotation_pending');
+$requestedDays=BookingWorkDays::rows($pdo,(int)$bid);
+$confirmedDays=empty($detail['accepted_quotation_id']) ? [] : BookingWorkDays::rows($pdo,(int)$bid,(int)$detail['accepted_quotation_id']);
 $hasOfferedQuote = false;
 $customerOffer = null;
 foreach ($detail['quotes'] as $qq) {
@@ -549,6 +598,7 @@ if ($dStatus === 'quotation_pending') {
 </p>
 <?php endif ?>
 <?php endif ?>
+<?php showWorkDays($confirmedDays ?: $requestedDays,$confirmedDays?'Confirmed project':'Requested workdays',$dStatus==='cancelled'); ?>
 <?php if($detail['reservation_confirmed_at']):?><p class="alert alert-success">Reservation confirmed on <?= e($displayQuoteDate($detail['reservation_confirmed_at'])) ?> (Accepted quotation #<?= (int)$detail['accepted_quotation_id'] ?>).</p><?php endif ?>
 <?php if($detail['recipient_name']):?><p>Authorized adult recipient: <?= e($detail['recipient_name'].' · '.$detail['recipient_phone']) ?></p><?php endif ?>
 </section>
@@ -636,6 +686,8 @@ if($isJob&&is_numeric($retryQuantity)&&(float)$retryQuantity===floor((float)$ret
 </fieldset><?php endforeach ?></fieldset>
 <fieldset class="quotation-form-stage quotation-appointment-stage" style="margin-bottom:.75rem;"><legend><span class="quotation-stage-number" aria-hidden="true">2</span><span>Choose a proposed appointment and work time</span></legend>
 <?php $retryDuration=$offerRetry?(int)($_POST['duration_minutes']??0):0; ?>
+<?php if ($requestedDays) { workDayEditor($requestedDays); } ?>
+<fieldset style="border:none;padding:0;margin:0" <?= $requestedDays?'hidden disabled':'' ?>>
 <p>Choose when you can do the work and how long it should take.</p>
 <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:.5rem;"><label>Estimated work time (hours)<input class="form-control" id="offer-duration-hours" type="number" min="1" max="8" step="1" value="<?= $retryDuration>0?max(1,min(8,(int)round($retryDuration/60))):1 ?>" required></label></div><input type="hidden" name="duration_minutes" id="offer-duration-total" value="<?= $retryDuration>0?$retryDuration:60 ?>"><small>Enter between 1 and 8 hours.</small>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.75rem;margin-bottom:.5rem;">
@@ -643,7 +695,7 @@ if($isJob&&is_numeric($retryQuantity)&&(float)$retryQuantity===floor((float)$ret
   <label for="offer-proposed-time">Start time you propose<select class="form-control" id="offer-proposed-time" required><option value="">Choose a time</option><?php foreach(AppointmentValidator::STANDARD_SLOTS as $slot): ?><option value="<?= e($slot) ?>" <?= $proposedTime===$slot?'selected':'' ?>><?= e(date('g:i A',strtotime($slot))) ?></option><?php endforeach ?></select></label>
 </div>
 <input type="hidden" id="offer-proposed-at" name="proposed_at" value="<?= e($postedOfferAt) ?>">
-<p class="text-muted">This time is only a proposal. It is booked only after the customer accepts your quote.</p></fieldset>
+</fieldset><p class="text-muted">This time is only a proposal. It is booked only after the customer accepts your quote.</p></fieldset>
 <details class="p6-disclosure quotation-form-stage quotation-optional-materials" style="margin-bottom:.75rem;"><summary><span class="quotation-stage-number" aria-hidden="true">3</span><strong>Add materials (optional)</strong></summary>
 <fieldset style="margin:.5rem 0 .75rem;"><legend>Materials to include</legend><p>Add materials only if the job needs them. Set customer-supplied materials to ₱0. Sending a quote does not authorize purchases.</p>
 <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .65rem;" aria-label="Quick add common materials">
@@ -720,7 +772,7 @@ $isOnSiteVar = $requestsEnabled && $role === 'worker' && $detail['status'] === '
     && SpecificQuoteTravelService::completionSchemaReady($pdo)
     && $varAuth && !empty($varAuth['safety_verified_at']) && !empty($varAuth['work_started_at'])
     && ($varAuth['completion_status'] ?? 'none') === 'none';
-if ($isPreTravelRev || $isOnSiteVar):
+if (($isPreTravelRev || $isOnSiteVar) && !($confirmedDays && ($isOnSiteVar || array_filter(array_column($confirmedDays,'completed_at'))))):
 $activeSvcIds=array_map(fn($s)=>(int)$s['service_id'],$detail['services']);
 $activeQtys=[];foreach($detail['services'] as $s)$activeQtys[(int)$s['service_id']]=$s['quantity'];
 $activeMethods=[];$activeScopeNotes=[];$activeLaborAmounts=[];
@@ -775,6 +827,7 @@ foreach($pdo->query("SELECT s.*,c.name category_name FROM service_catalog s JOIN
 <label data-quantity-reason-wrap hidden>Why is the quantity above the customer request or approved amount?<textarea class="form-control" name="labor[<?= $sid ?>][quantity_reason]" maxlength="500" placeholder="Explain what measurement or work changed for customer approval." <?= $checked?'':'disabled' ?>><?= e(is_scalar($retryEntry['quantity_reason']??null)?(string)$retryEntry['quantity_reason']:'') ?></textarea></label>
 <label>Included scope and deliverables (at least five words for fixed price)<textarea class="form-control" data-scope-note name="labor[<?= $sid ?>][scope_note]" maxlength="1000" <?= $checked&&($isJob||$retryMethod==='fixed')?'required':'' ?> <?= $checked?'':'disabled' ?>><?= e($retryScope) ?></textarea></label></div>
 <?php } ?></fieldset><input type="hidden" name="services" id="rev-services" value="<?= e(implode(',',$revSelectedIds)) ?>">
+<?php if ($confirmedDays) { workDayEditor($confirmedDays); } else { ?>
 <label style="display:block;margin-bottom:.5rem;">Revised duration (minutes; 1–480)<input class="form-control" name="duration_minutes" type="number" min="1" max="480" value="<?= e($revRetry && is_scalar($_POST['duration_minutes']??null) ? (string)$_POST['duration_minutes'] : '') ?>" required></label>
 <?php if (!$isOnSiteVar): ?>
 <fieldset class="quotation-revision-appointment"><legend>Proposed appointment (Philippine time)</legend>
@@ -784,7 +837,8 @@ foreach($pdo->query("SELECT s.*,c.name category_name FROM service_catalog s JOIN
 </fieldset>
 <label style="display:block;margin-bottom:.5rem;"><input type="checkbox" name="change_address" value="1"> Also propose a mutually agreed Bacolod address change</label>
 <?php endif; ?>
-<?php if (!$isOnSiteVar): ?>
+<?php } ?>
+<?php if (!$isOnSiteVar && !$confirmedDays): ?>
 <label style="display:block;margin-bottom:.5rem;">Proposed Barangay<select class="form-control" name="barangay"><?php foreach(customerProfileBarangays() as $b):?><option <?= $b===($detail['service_barangay']??'')?'selected':'' ?>><?= e($b) ?></option><?php endforeach ?></select></label>
 <label style="display:block;margin-bottom:.5rem;">Proposed Street<input class="form-control" name="street" value="<?= e((string)($detail['service_street']??'')) ?>"></label>
 <label style="display:block;margin-bottom:.5rem;">Proposed House / Landmark<input class="form-control" name="house_or_landmark" value="<?= e((string)($detail['service_house_or_landmark']??'')) ?>"></label>
@@ -882,6 +936,7 @@ if ($requestsEnabled && $detail['status'] === 'in_progress' && SpecificQuoteTrav
   <summary><span class="quotation-history-title">Quotation #<?= (int)$q['id'] ?> · Version <?= (int)$q['version'] ?><?= $isRev ? ' · Revised offer' : ' · Initial offer' ?></span>
     <span class="quotation-history-meta"><strong>₱<?= number_format((float)$q['total_amount'], 2) ?></strong><span data-status="<?= e($q['effective_status']) ?>"><?= e(ucwords(str_replace('_', ' ', $q['effective_status']))) ?></span><?php if($q['effective_status']==='offered'): ?><span class="badge badge-warning" data-quote-countdown="<?= e($q['expires_at']) ?>" style="font-variant-numeric:tabular-nums;">Active offer</span><?php endif ?></span></summary>
   <div class="quotation-history-body">
+    <?php showWorkDays(BookingWorkDays::rows($pdo,(int)$bid,(int)$q['id']),'Workdays covered by this total',$dStatus==='cancelled'); ?>
     <dl class="quotation-history-facts">
       <div><dt><?= $q['effective_status'] === 'accepted' ? 'Confirmed appointment' : 'Worker-proposed appointment (reserved only if accepted)' ?></dt><dd><?= e($displayQuoteDate($q['proposed_scheduled_at'])) ?> · <?= (int)$q['estimated_duration_minutes'] ?> min</dd></div>
       <?php if(!empty($q['proposed_address'])): ?><div><dt>Service destination</dt><dd><?= e($q['proposed_address']) ?></dd></div><?php endif ?>

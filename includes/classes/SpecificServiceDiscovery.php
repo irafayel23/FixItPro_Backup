@@ -13,6 +13,15 @@ class SpecificServiceDiscovery {
         if(!$manager->ready())throw new DomainException('Specific-service discovery is awaiting its database upgrade.');
         $date=$input['date']??'';$slot=$input['slot']??'';$sort=$input['sort']??'recommended';
         $mode=$input['scheduling_mode']??'specific';$period=$input['preferred_period']??'anytime';
+        $days=BookingWorkDays::parse($input['work_days']??null);
+        if ($mode==='multi_day') {
+            if (!$days) throw new DomainException('Choose at least two workdays.');
+            $date=substr($days[0]['scheduled_at'],0,10);
+            $slot=substr($days[0]['scheduled_at'],11,5);
+            $mode='specific';
+        } elseif ($days) {
+            throw new DomainException('Select a multi-day project to use multiple workdays.');
+        }
         if(!is_string($mode)||!in_array($mode,['specific','preferred_period','next_available'],true)
             ||!is_string($period)||!in_array($period,['morning','afternoon','anytime'],true))throw new DomainException('Choose a supported scheduling preference.');
         if(!is_string($date)||!is_string($slot)||!in_array($sort,['recommended','rating','distance'],true))throw new DomainException('Choose valid discovery filters. Price sorting is not available for combined services.');
@@ -45,12 +54,24 @@ class SpecificServiceDiscovery {
             AND u.role='worker' AND u.is_active=1 AND u.is_verified=1 AND u.email_verified_at IS NOT NULL{$workerFilterSql}
             GROUP BY wp.id HAVING COUNT(DISTINCT ws.service_id)=?");$q->execute($queryParams);$candidates=$q->fetchAll();
         $validator=new AppointmentValidator($pdo);$out=[];
-        if($date!==''&&$mode==='specific')$validator=$validator->forSlotPreview(array_fill_keys(array_map('intval',array_column($candidates,'id')),null),[$date]);
+        if($date!==''&&$mode==='specific')$validator=$validator->forSlotPreview(array_fill_keys(array_map('intval',array_column($candidates,'id')),null),$days ? array_map(static fn($day)=>substr($day['scheduled_at'],0,10),$days) : [$date]);
         foreach($candidates as $w){
             if(!isWithinBacolodBoundary($w['service_lat'],$w['service_lng'])||!AppointmentValidator::isBookableByAvailability((bool)$w['is_available'],$w['accepts_advance_booking']===null?null:(bool)$w['accepts_advance_booking']))continue;
             foreach($ids as $sid)if(!$manager->eligibility((int)$w['profile_id'],$sid,true,$date?:null)['eligible'])continue 2;
             $scheduleStatus='Check appointment times';$suggestedAt=null;$scoreDate=$date;
-            if($mode==='specific'&&$date!==''&&$slot!==''){
+            if ($days) {
+                foreach ($days as $day) {
+                    $visitDate=substr($day['scheduled_at'],0,10);
+                    if (!$validator->validateAppointment((int)$w['id'],$day['scheduled_at'],[
+                        'for_slot_view'=>true,'duration_minutes'=>$day['duration_minutes'],'lat'=>$lat,'lng'=>$lng
+                    ])['valid']) continue 2;
+                    if ($visitDate!==$date) foreach ($ids as $sid) {
+                        if (!$manager->eligibility((int)$w['profile_id'],$sid,true,$visitDate)['eligible']) continue 3;
+                    }
+                }
+                $scheduleStatus='Available for all '.count($days).' workdays';
+                $suggestedAt=$days[0]['scheduled_at'];
+            }elseif($mode==='specific'&&$date!==''&&$slot!==''){
                 if(!$validator->validateAppointment((int)$w['id'],$date.' '.$slot.':00',['for_slot_view'=>true,'estimated_duration_hours'=>$duration,'lat'=>$lat,'lng'=>$lng])['valid'])continue;
                 $scheduleStatus='Preferred time feasible';$suggestedAt=$date.' '.$slot.':00';
             }elseif($mode==='preferred_period'||$mode==='next_available'){

@@ -49,7 +49,9 @@ let map = null;
 let customerMarker = null;
 let isSubmitting = false;
 
+let bookingPinLookup;
 function invalidateAddressLookup() {
+    bookingPinLookup?.cancel();
     const status = document.getElementById('bookingGeocodeStatus');
     if (status) status.textContent = 'Select the exact map pin, then confirm the destination yourself.';
 }
@@ -1046,11 +1048,21 @@ function fuzzyMatchBarangay(candidate) {
     return null;
 }
 
-function showManualPinConfirmation() {
+function showManualPinConfirmation(lookup = false) {
     const status = document.getElementById('bookingGeocodeStatus');
     const confirmation = document.getElementById('destination');
     if (status) status.textContent = 'For privacy, this address is not sent to a public lookup. Check the map pin and confirm the destination yourself.';
     if (confirmation) confirmation.disabled = false;
+    if (!lookup) return;
+    bookingPinLookup ??= window.FixItPinAutofill?.create({
+        streetInput: document.getElementById('inputStreet'),
+        houseInput: document.getElementById('inputHouse'),
+        barangaySelect: document.getElementById('inputBarangay'),
+        barangayCoordinates: window.BOOKING_CONFIG?.barangayCoords,
+        statusEl: status,
+        onFilled: () => updateLiveSummary()
+    });
+    bookingPinLookup?.lookup(customerLat,customerLng);
 }
 
 function setCustomerLocation(lat, lng, restore = false) {
@@ -1074,7 +1086,7 @@ function setCustomerLocation(lat, lng, restore = false) {
 
     if (!map) {
         if (!restore) {
-            showManualPinConfirmation();
+            showManualPinConfirmation(true);
             fetchWorkersViaDSS();
         }
         return;
@@ -1131,7 +1143,7 @@ function setCustomerLocation(lat, lng, restore = false) {
     }
 
     if (!restore) {
-        showManualPinConfirmation();
+        showManualPinConfirmation(true);
         fetchWorkersViaDSS();
     }
 }

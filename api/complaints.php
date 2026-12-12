@@ -24,6 +24,18 @@ $pdo = getDB();
 $currentUser = getCurrentUser();
 $userId = (int)$currentUser['id'];
 $action = $_POST['action'] ?? 'file';
+if (!in_array($action, ['file', 'reply'], true)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'Unknown complaint action.']);
+    exit;
+}
+foreach (['complaint_id', 'reply', 'booking_id', 'complaint_type', 'subject', 'description'] as $field) {
+    if (isset($_POST[$field]) && !is_string($_POST[$field])) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid complaint field.']);
+        exit;
+    }
+}
 
 // ── 1. Action: Reply to an existing complaint ─────────────────
 if ($action === 'reply') {
