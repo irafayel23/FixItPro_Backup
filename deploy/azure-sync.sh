@@ -10,6 +10,18 @@ cd "$state"
 exec 9>lock
 flock -n 9 || exit 0
 fetch() { curl --proto '=https' -fsS --max-time 45 "$1"; }
+# Check the public Git ref first so idle minutes use no GitHub REST quota.
+main_head() {
+  fetch "https://github.com/$repo.git/info/refs?service=git-upload-pack" |
+    python3 -c '
+import re,sys
+ref=re.search(rb"([0-9a-f]{40}) refs/heads/main(?:\x00|\n)",sys.stdin.buffer.read())
+if not ref:
+    sys.exit("Missing main ref")
+print(ref[1].decode())'
+}
+pending=$(main_head)
+[[ "$pending" != "$(cat current 2>/dev/null || true)" ]] || exit 0
 sha=$(fetch "$api/actions/workflows/azure.yml/runs?branch=main&event=push&per_page=1" |
   python3 -c '
 import json,sys
@@ -19,7 +31,7 @@ if runs:
     if (r["conclusion"]=="success" and r["head_branch"]=="main" and
         r["head_repository"]["id"]==1493979258 and r["event"]=="push"):
         print(r["head_sha"])')
-[[ -n "$sha" && "$sha" != "$(cat current 2>/dev/null || true)" ]] || exit 0
+[[ "$sha" == "$pending" ]] || exit 0
 [[ "$sha" =~ ^[a-f0-9]{40}$ && -f "$site/includes/config.local.php" ]]
 work=$(mktemp -d "$state/stage.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -54,7 +66,7 @@ for file in index.php login.php register.php includes/config.php assets/css/main
 done
 find "$work/app" -name '*.php' -print0 | xargs -0 -n1 -P2 php -n -l >/dev/null
 # Refuse a superseded commit even if a newer workflow is queued.
-head=$(fetch "$api/commits/main" | python3 -c 'import sys,json;print(json.load(sys.stdin)["sha"])')
+head=$(main_head)
 [[ "$sha" == "$head" ]] || exit 0
 # Snapshot code only. Restore changed files and remove newly installed files on failure.
 exclude=(--exclude=/storage --exclude=/vendor --exclude=/assets/uploads --exclude=/includes/config.local.php)
