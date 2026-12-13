@@ -401,7 +401,7 @@ let displayPin, pinRevision=0;
 for (const field of createForm.querySelectorAll('[name=barangay], [name=street], [name=house_or_landmark]')) {
   field.addEventListener('input',()=>{pinRevision++;});
 }
-function setRequestPin(latitude,longitude){
+function setRequestPin(latitude,longitude,zoom){
   if(!window.FixItServiceArea?.contains(latitude,longitude,<?= json_encode(getBacolodBoundaryPolygon()) ?>)){
     mapStatus.textContent='Choose a pin within Bacolod City.';
     return false;
@@ -410,22 +410,16 @@ function setRequestPin(latitude,longitude){
   lat.value=latitude.toFixed(8);
   lng.value=longitude.toFixed(8);
   createForm.querySelector('[name=pin_confirmed]').checked=false;
-  displayPin?.(latitude,longitude);
+  displayPin?.(latitude,longitude,zoom);
   requestLookup?.lookup(latitude,longitude);
   return true;
 }
 document.getElementById('request-use-location').addEventListener('click',event=>{
   const button=event.currentTarget;
-  if(!navigator.geolocation){mapStatus.textContent='Location unavailable. Place the pin manually.';return;}
   const revision=pinRevision;
-  button.disabled=true;
-  navigator.geolocation.getCurrentPosition(position=>{
-    button.disabled=false;
-    if(revision===pinRevision)setRequestPin(position.coords.latitude,position.coords.longitude);
-  },()=>{
-    button.disabled=false;
-    if(revision===pinRevision)mapStatus.textContent='Allow location access or place the pin manually.';
-  },{enableHighAccuracy:true,timeout:10000});
+  window.FixItPinAutofill.locate(button,()=>button.isConnected && revision===pinRevision,
+    (latitude,longitude,accuracy)=>setRequestPin(latitude,longitude,accuracy>200?14:17),
+    message=>{mapStatus.textContent=message;});
 });
 for(const field of [lat,lng]){
   field.addEventListener('invalid',()=>{coordinateFallback.open=true;});
@@ -437,11 +431,12 @@ recipientMode.addEventListener('change',syncRecipient);syncRecipient();
 try{
   if(typeof L!=='undefined'){
     const map=L.map('request-map').setView([Number(lat.value)||10.6765,Number(lng.value)||122.9509],13);
-    const tiles=window.FixItMap?window.FixItMap.attachTileLayer(map,'request-map',null)
-      :L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);
-    tiles?.on('tileerror',()=>{mapStatus.textContent='Map background unavailable. Verify the address and enter the pin coordinates below.';coordinateFallback.open=true;});
+    const tileNotice=document.createElement('div');
+    tileNotice.setAttribute('role','status');
+    mapStatus.after(tileNotice);
+    window.FixItMap.attachTileLayer(map,'request-map',tileNotice);
     const marker=L.marker(map.getCenter(),{draggable:true}).addTo(map);
-    displayPin=(latitude,longitude)=>{marker.setLatLng([latitude,longitude]);map.panTo(marker.getLatLng());};
+    displayPin=(latitude,longitude,zoom)=>{marker.setLatLng([latitude,longitude]);map.setView(marker.getLatLng(),zoom ?? map.getZoom());};
     marker.on('dragend',()=>{
       const point=marker.getLatLng();
       if(!setRequestPin(point.lat,point.lng))marker.setLatLng([Number(lat.value)||10.6765,Number(lng.value)||122.9509]);

@@ -62,3 +62,21 @@ cleanup();
 assert.equal(listeners.size, 0);
 assert.equal(markerEvents.size, 0);
 console.log('Map controller checks passed');
+
+require('node:test')('failed tiles use local roads until the base map recovers', async () => {
+  const data = require('../assets/data/bacolod-streets.json');
+  global.FixItPinAutofill = {loadIndex: async () => data};
+  let paths, removed = false;
+  L.polyline = (lines, options) => {
+    paths = lines;
+    assert.equal(options.interactive, false);
+    return {addTo: () => ({remove() { removed = true; }})};
+  };
+  FixItMap.attachTileLayer({}, 'map', null);
+  tileEvents.get('tileerror')();
+  await Promise.resolve();
+  assert.deepEqual(paths[0][0], [data.roads[0][2], data.roads[0][1]]);
+  tileEvents.get('loading')();
+  tileEvents.get('load')();
+  assert.equal(removed, true);
+});

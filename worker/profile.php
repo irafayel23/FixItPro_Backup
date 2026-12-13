@@ -1499,7 +1499,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }, 200);
 
     const boundary = <?= json_encode(getBacolodBoundaryPolygon()) ?>;
-    L.polygon(boundary, {color:'#6366F1',weight:2,fillOpacity:0.04}).addTo(map).bindTooltip('Bacolod City administrative boundary · © OpenStreetMap contributors');
+    L.polygon(boundary, {color:'#6366F1',weight:2,fillOpacity:0.04,interactive:false}).addTo(map).bindTooltip('Bacolod City administrative boundary · © OpenStreetMap contributors');
     let marker = null;
     const workerPinAutofill = window.FixItPinAutofill?.create({
         barangaySelect: brgySelect,
@@ -1580,39 +1580,15 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     btnUseLoc.addEventListener('click', function() {
-        if (!navigator.geolocation) {
-            if (typeof SwalToast !== 'undefined') {
-                SwalToast.fire({ icon: 'warning', title: 'Geolocation is not supported by your browser.' });
-            } else {
-                alert('Geolocation is not supported by your browser.');
-            }
-            return;
-        }
-        const requestedVersion = pinVersion;
-        btnUseLoc.disabled = true;
-        btnUseLoc.textContent = 'Locating...';
-
-        navigator.geolocation.getCurrentPosition(
-            function(pos) {
-                btnUseLoc.disabled = false;
-                btnUseLoc.innerHTML = '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg> Use Current Location';
-                if (requestedVersion !== pinVersion) return;
-                const lat = pos.coords.latitude;
-                const lng = pos.coords.longitude;
+        const version = pinVersion;
+        window.FixItPinAutofill.locate(btnUseLoc, () => btnUseLoc.isConnected && version === pinVersion,
+            (lat, lng, accuracy) => {
                 updatePin(lat, lng, true);
-                if (window.FixItServiceArea.contains(lat, lng, boundary)) map.setView([lat, lng], 15);
-            },
-            function(err) {
-                btnUseLoc.disabled = false;
-                btnUseLoc.innerHTML = '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg> Use Current Location';
-                if (typeof SwalToast !== 'undefined') {
-                    SwalToast.fire({ icon: 'info', title: 'Could not retrieve your location. Please select your Barangay or click on the map.' });
-                } else {
-                    alert('Could not retrieve your location. Please select your Barangay from the dropdown or click on the map.');
-                }
-            },
-            { enableHighAccuracy: true, timeout: 8000 }
-        );
+                if (window.FixItServiceArea.contains(lat, lng, boundary)) map.setView([lat, lng], accuracy > 200 ? 14 : 17);
+            }, message => {
+                statusText.className = 'pin-status-pill is-warning';
+                statusText.textContent = message;
+            });
     });
 });
 </script>

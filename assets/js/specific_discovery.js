@@ -169,10 +169,11 @@ window.FixItDiscoveryMount = function () {
         const confirmation = document.getElementById('step2PinConfirmed');
         if (confirmation) confirmation.checked = confirmed;
         destMarker?.setLatLng([lat, lng]).setOpacity(1);
-        destMap?.setView([lat, lng], 14);
+        destMap?.panTo([lat, lng]);
         customerMarker?.setLatLng([lat, lng]).setOpacity(1);
         updateStatusLine(lat, lng, 'Service destination pin');
         relockStepsAfterStep1();
+        if (!shouldAutofill) document.getElementById('step2PinAutofillStatus').textContent = '';
         if (shouldAutofill) destPinAutofill?.lookup(Number(lat), Number(lng));
     };
     const savedButton = locationButton('Use saved address', () => {
@@ -186,6 +187,7 @@ window.FixItDiscoveryMount = function () {
     savedButton.disabled = form.dataset.hasSavedPin !== '1';
     locationButton('Enter another address', () => {
         pinVersion++;
+        document.getElementById('step2PinAutofillStatus').textContent = '';
         ['step2Barangay', 'step2Street', 'step2Landmark'].forEach(id => { document.getElementById(id).value = ''; });
         window.FixItPinAutofill?.syncSelectDisplay?.(document.getElementById('step2Barangay'));
         destPinAutofill?.cancel();
@@ -199,29 +201,21 @@ window.FixItDiscoveryMount = function () {
         document.getElementById('step2Barangay')?.focus();
     });
     const currentButton = locationButton('Use current location', () => {
-        if (!navigator.geolocation) { showStep2Error('Device location is unavailable. Enter the service address and tap the map.'); return; }
-        const requestedVersion = pinVersion;
-        currentButton.disabled = true;
-        currentButton.textContent = 'Locating…';
-        const finishLocating = () => {
-            currentButton.disabled = false;
-            currentButton.textContent = 'Use current location';
-            return active && requestedVersion === pinVersion;
-        };
-        navigator.geolocation.getCurrentPosition(position => {
-            if (!finishLocating()) return;
-            const { latitude, longitude } = position.coords;
-            if (!isInBacolod(latitude, longitude)) { showStep2Error('Your current location is outside Bacolod City. Enter a service address and tap the map.'); return; }
-            applyDestinationPin(latitude.toFixed(6), longitude.toFixed(6), true, true);
-            document.getElementById('step2Barangay')?.focus();
-        }, error => {
-            if (!finishLocating()) return;
-            showStep2Error(error?.code === 1
-                ? 'Allow location access in your browser settings or place the pin on the map.'
-                : 'Could not get your current location. Try again or place the pin on the map.');
-        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        const version = pinVersion;
+        const feedback = document.getElementById('step2PinAutofillStatus');
+        const report = message => { feedback.textContent = message; };
+        window.FixItPinAutofill.locate(currentButton, () => active && version === pinVersion, (lat, lng, accuracy) => {
+            if (!isInBacolod(lat, lng)) {
+                report('Location appears outside Bacolod City. Tap the map to select a service address in the city.');
+                return;
+            }
+            applyDestinationPin(lat.toFixed(6), lng.toFixed(6), false, true);
+            destMap?.setView([lat, lng], accuracy > 200 ? 14 : 17);
+            document.getElementById('step3DestMap')?.scrollIntoView({block: 'center'});
+        }, report);
     });
     locationGroup.insertBefore(locationActions, addressSection);
+    locationActions.after(document.getElementById('step2PinAutofillStatus'));
     const specificDateField = document.getElementById('discoveryDateInput')?.closest('.filter-item-wrap');
     const specificTimeField = document.getElementById('discoverySlotInput')?.closest('.filter-item-wrap');
     makeGroup('unified-schedule', 'Preferred schedule', [scheduleSection, specificDateField, specificTimeField]);
@@ -1388,7 +1382,7 @@ window.FixItDiscoveryMount = function () {
         const lat = Number.parseFloat(latField.value) || INITIAL_LAT;
         const lng = Number.parseFloat(lngField.value) || INITIAL_LNG;
         if (!destMap) {
-            destMap = L.map(destEl, { dragging: !window.matchMedia('(pointer: coarse)').matches, touchZoom: !window.matchMedia('(pointer: coarse)').matches }).setView([lat, lng], 14);
+            destMap = L.map(destEl, { scrollWheelZoom: false }).setView([lat, lng], 14);
             L.polygon(boundary, { color: '#ea580c', weight: 2, fillOpacity: .025, interactive: false }).addTo(destMap);
             FixItMap.attachTileLayer(destMap, 'step3DestMap', destEl.parentElement);
             destMarker = L.marker([lat, lng], {
@@ -1440,7 +1434,7 @@ window.FixItDiscoveryMount = function () {
                     const instance = mapGetter();
                     if (instance) {
                         if (expanded) { instance.dragging?.enable(); instance.touchZoom?.enable(); }
-                        else if (window.matchMedia('(pointer: coarse)').matches) { instance.dragging?.disable(); instance.touchZoom?.disable(); }
+                        else if (instance === map && window.matchMedia('(pointer: coarse)').matches) { instance.dragging?.disable(); instance.touchZoom?.disable(); }
                         later(() => instance.invalidateSize(), 120);
                     }
                 }, { signal: lifecycle.signal });
@@ -1837,8 +1831,6 @@ window.FixItDiscoveryMount = function () {
 
     initMap();
     initDestMap();
-    const mapResize = new ResizeObserver(() => { if (mapElement.getClientRects().length) map?.invalidateSize(); });
-    mapResize.observe(mapElement);
     if (!window.L) setNotice('The map could not load. You can still compare workers using your saved location.', 'warning');
     updateSelectionSummary();
     renderQuantities();
@@ -1848,7 +1840,6 @@ window.FixItDiscoveryMount = function () {
         active = false;
         destPinAutofill?.destroy();
         lifecycle.abort();
-        mapResize.disconnect();
         timers.forEach(clearTimeout);
         window.FixItDisclosureMotion.cancelPanel(serviceDrawerShell);
         map?.remove();

@@ -198,7 +198,8 @@
   body:has(.guided-booking-shell) .dashboard-wrapper { height:auto; min-height:100dvh; overflow:visible; }
   body:has(.guided-booking-shell) .dashboard-main { min-height:0; overflow:visible; }
   .guided-booking-shell { width:100%; min-width:0; }
-  .guided-booking-shell :is(#step3DestMap, #specific-map) { touch-action:pan-y; }
+  .guided-booking-shell #specific-map:not(.is-map-expanded) { touch-action:pan-y; }
+  .guided-booking-shell :is(#step3DestMap, #specific-map.is-map-expanded) { touch-action:none; }
 }
 
 /* A stepper with labels that remain readable at every width. */

@@ -4,6 +4,54 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {setTimeout: delay} = require('node:timers/promises');
 
+function locationFixture(getCurrentPosition) {
+    const window = {};
+    const navigator = {geolocation:{getCurrentPosition}};
+    vm.runInNewContext(fs.readFileSync(require.resolve('../assets/js/pin_autofill.js'), 'utf8'),
+        {window, navigator, setTimeout, clearTimeout});
+    const button = {
+        childNodes:['Use current location'], setAttribute() {}, removeAttribute() {},
+        replaceChildren(...items) { this.textContent = items.join(''); }
+    };
+    const results = [];
+    return {button, results, run: (current = () => true) =>
+        window.FixItPinAutofill.locate(button, current, (...coords) => results.push(coords), msg => results.push(msg))};
+}
+
+test('GPS timeout retries once and returns the device coordinates', async () => {
+    const modes = [];
+    const f = locationFixture((ok, fail, options) => {
+        modes.push(options.enableHighAccuracy);
+        if (options.enableHighAccuracy) fail({code:3});
+        else ok({coords:{latitude:10.6765,longitude:122.9509,accuracy:45}});
+    });
+    await f.run();
+    assert.deepEqual(modes,[true,false]);
+    assert.deepEqual(f.results,[[10.6765,122.9509,45]]);
+    assert.equal(f.button.disabled,false);
+    assert.equal(f.button.textContent,'Use current location');
+});
+
+test('denied permission does not retry or overwrite the pin', async () => {
+    let attempts = 0;
+    const f = locationFixture((ok, fail) => { attempts++; fail({code:1}); });
+    await f.run();
+    assert.equal(attempts,1);
+    assert.match(f.results[0],/Allow location/);
+    assert.equal(f.button.disabled,false);
+});
+
+test('a manually moved pin wins over delayed GPS', async () => {
+    let resolve, current = true;
+    const f = locationFixture(ok => { resolve = ok; });
+    const done = f.run(() => current);
+    current = false;
+    resolve({coords:{latitude:10.6765,longitude:122.9509}});
+    await done;
+    assert.deepEqual(f.results,[]);
+    assert.equal(f.button.disabled,false);
+});
+
 function mount(fetch) {
     const window = {};
     const document = {querySelector: () => null};

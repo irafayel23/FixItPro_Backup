@@ -50,6 +50,7 @@ function makeProfileMap() {
     }
 
     elements.customerProfileMap = makeElement({ id: 'customerProfileMap' });
+    elements.customerUseLocation = makeElement();
     elements.customerProfilePinStatus = makeElement();
     elements.default_lat = makeElement({ value: '10.67650000' });
     elements.default_lng = makeElement({ value: '122.95090000' });
@@ -327,6 +328,22 @@ test('barangay selection uses local boundary-checked coordinates without wiping 
     assert.match(source, /map\.on\('click', event => \{\s*addressLookup\?\.cancel\(\)/);
     assert.match(source, /addressLookup\?\.destroy\(\)/);
     assert.doesNotMatch(source, /nominatim\.openstreetmap\.org\/search/i);
+});
+
+test('customer GPS uses the pin lookup and preserves it on an out-of-city fix', () => {
+    const {elements, map, window, reverse} = makeProfileMap();
+    let point = [10.6702,122.9463,15];
+    window.FixItPinAutofill = {locate(button, current, apply) { if (current()) apply(...point); }};
+    elements.customerUseLocation.dispatch('click');
+    assert.equal(map.view.zoom,17);
+    assert.equal(elements.default_lat.value,'10.67020000');
+    assert.equal(elements.address_confirmed.checked,false);
+    assert.deepEqual(reverse.lookups,[[10.6702,122.9463]]);
+    point = [14.5995,120.9842,25];
+    elements.customerUseLocation.dispatch('click');
+    assert.equal(elements.default_lat.value,'10.67020000');
+    assert.equal(reverse.lookups.length,1);
+    assert.match(elements.customerProfilePinStatus.textContent,/outside Bacolod/);
 });
 
 test('profile map behavior keeps manual text and centers a selected barangay locally', () => {

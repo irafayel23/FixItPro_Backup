@@ -71,13 +71,38 @@ window.FixItMap = (function () {
 
   function attachTileLayer(map, mapElId, noticeEl) {
     if (!map || typeof L === 'undefined') return null;
-    const layer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       maxZoom: 19,
     }).addTo(map);
     let failed = false;
+    let roads, pending = false, removed = false;
+    const element = document.getElementById(mapElId);
+    const observer = window.ResizeObserver && element && new ResizeObserver(() => {
+      if (element.clientWidth && element.clientHeight) map.invalidateSize({pan: false});
+    });
+    observer?.observe(element);
+    map.once?.('unload', () => { removed = true; observer?.disconnect(); });
+    async function showLocalRoads() {
+      if (pending || roads || !window.FixItPinAutofill?.loadIndex) return;
+      pending = true;
+      try {
+        const data = await window.FixItPinAutofill.loadIndex();
+        if (removed || !failed) return;
+        const lines = data.roads.filter(row => row.length >= 5).map(row => {
+          const points = [];
+          for (let i = 1; i < row.length - 1; i += 2) points.push([row[i+1], row[i]]);
+          return points;
+        });
+        roads = L.polyline(lines, {interactive:false, weight:2, color:'#64748b', opacity:.85}).addTo(map);
+        const warning = noticeEl?.querySelector('.map-tile-notice');
+        if (warning) warning.textContent = 'Some map tiles are unavailable. Showing local street outlines. Tap to place your pin.';
+      } catch { /* Keep the manual pin and address fields usable without street data. */ }
+      finally { pending = false; }
+    }
     layer.on('loading', () => { failed = false; });
     layer.on('load', () => {
+      if (!failed && roads) { roads.remove(); roads = null; }
       document.getElementById(mapElId)?.classList.remove('skeleton');
       if (!failed && noticeEl?.dataset.tileWarned === '1') {
         noticeEl.querySelector('.map-tile-notice')?.remove();
@@ -91,9 +116,12 @@ window.FixItMap = (function () {
         noticeEl.dataset.tileWarned = '1';
         const warning = document.createElement('p');
         warning.className = 'map-tile-notice';
-        warning.textContent = 'Map tiles could not load. Worker list and distance information remain available.';
+        warning.textContent = window.FixItPinAutofill
+          ? 'Map tiles could not load. Check your connection or use current location.'
+          : 'Map tiles could not load. Worker list and distance information remain available.';
         noticeEl.append(warning);
       }
+      showLocalRoads();
     });
     return layer;
   }

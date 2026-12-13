@@ -285,7 +285,7 @@ include __DIR__ . '/../includes/header.php';
           </div>
         </div>
         <div style="margin:0.75rem 0 0.35rem;">
-          <label style="font-size:0.875rem;font-weight:600;display:block;margin-bottom:0.25rem;">Address Map Pin Confirmation *</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="customerUseLocation" style="min-height:44px"><?= svgIcon('pin', 16) ?> Use current location</button>
           <p class="form-text" style="font-size:0.75rem;margin:0 0 0.5rem;">Click or drag the map within the Bacolod City boundary to confirm the exact location pin.</p>
         </div>
         <div id="customerProfileMap" role="region" aria-label="Map to confirm your default service address" style="height:360px;min-height:300px;border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;"></div>
@@ -409,6 +409,7 @@ include __DIR__ . '/../includes/header.php';
 (function () {
   let map = null;
   let addressLookup = null;
+  let pinVersion = 0;
   window.FixItShellPage = {
     unmount() {
       addressLookup?.destroy();
@@ -470,6 +471,7 @@ include __DIR__ . '/../includes/header.php';
   }
 
   function setPin(lat, lng, preserveConfirmation = false, skipReverseLookup = false, customGeocodeText = '') {
+    pinVersion++;
     latInput.value = lat.toFixed(8);
     lngInput.value = lng.toFixed(8);
     if (marker) marker.setLatLng([lat, lng]);
@@ -506,7 +508,25 @@ include __DIR__ . '/../includes/header.php';
 
   if (hasInitialPin) setPin(initialLat, initialLng, true, true);
 
+  document.getElementById('customerUseLocation')?.addEventListener('click', event => {
+    const version = pinVersion;
+    const report = message => {
+      status.className = 'pin-status-pill is-warning';
+      status.textContent = message;
+    };
+    window.FixItPinAutofill.locate(event.currentTarget, () => map && version === pinVersion,
+      (lat, lng, accuracy) => {
+        if (!window.FixItServiceArea.contains(lat, lng, polygon)) {
+          report('Location appears outside Bacolod City. Tap the map to select a service address in the city.');
+          return;
+        }
+        map.setView([lat, lng], accuracy > 200 ? 14 : 17);
+        setPin(lat, lng);
+      }, report);
+  });
+
   const onAddressTextEdit = () => {
+    pinVersion++;
     addressLookup?.cancel();
     confirmation.checked = false;
     confirmation.disabled = false;
@@ -523,6 +543,7 @@ include __DIR__ . '/../includes/header.php';
 
   const barangaySelect = document.getElementById('default_barangay');
   barangaySelect?.addEventListener('change', () => {
+    pinVersion++;
     addressLookup?.cancel();
     confirmation.checked = false;
     confirmation.disabled = false;

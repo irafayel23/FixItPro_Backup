@@ -2,7 +2,54 @@
     'use strict';
 
     const DEFAULT_DEBOUNCE_MS = 350;
-    const FETCH_TIMEOUT_MS = 4500;
+    const FETCH_TIMEOUT_MS = 12000;
+
+    // One user-initiated fix. Never let a late GPS result replace a newer pin or edit.
+    async function locate(button, isCurrent, apply, report) {
+        if (button.disabled) return;
+        if (window.isSecureContext === false || !navigator.geolocation?.getCurrentPosition) {
+            report('Open FixItPro over HTTPS in your browser, or tap the map to place the pin.');
+            return;
+        }
+        const original = Array.from(button.childNodes);
+        button.disabled = true;
+        button.textContent = 'Locating…';
+        button.setAttribute('aria-busy', 'true');
+        const fix = high => new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject({code: 3}), high ? 15000 : 9000);
+            try {
+                navigator.geolocation.getCurrentPosition(
+                    pos => { clearTimeout(timeout); resolve(pos.coords); },
+                    err => { clearTimeout(timeout); reject(err); },
+                    {enableHighAccuracy: high, timeout: high ? 12000 : 7000, maximumAge: high ? 0 : 30000}
+                );
+            } catch (error) { clearTimeout(timeout); reject(error); }
+        });
+        let coords;
+        try {
+            try { coords = await fix(true); }
+            catch (error) {
+                if (![2, 3].includes(error?.code) || !isCurrent()) throw error;
+                button.textContent = 'Retrying location…';
+                coords = await fix(false);
+            }
+        } catch (error) {
+            if (isCurrent()) report(error?.code === 1 || error?.name === 'SecurityError'
+                ? 'Allow location for this site in browser settings and turn on device location, or tap the map.'
+                : 'Location unavailable. Turn on device location and try again, or tap the map.');
+            return;
+        } finally {
+            button.replaceChildren(...original);
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+        }
+        if (!isCurrent()) return;
+        if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) {
+            report('No valid location received. Tap the map to place the pin.');
+            return;
+        }
+        apply(coords.latitude, coords.longitude, coords.accuracy);
+    }
     function normalizeBarangay(value) {
         return String(value || '')
             .normalize('NFD')
@@ -206,5 +253,5 @@
         return {lookup, cancel, destroy};
     }
 
-    window.FixItPinAutofill = {create, syncSelectDisplay: syncComboboxDisplay};
+    window.FixItPinAutofill = {create, locate, loadIndex, syncSelectDisplay: syncComboboxDisplay};
 })();
