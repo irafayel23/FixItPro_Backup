@@ -567,6 +567,7 @@ window.FixItDiscoveryMount = function () {
                     ? 'Choose a preferred date and 30-minute start time. We’ll check the worker’s full appointment availability.'
                     : mode === 'preferred_period'
                         ? 'Choose your preferred date and time of day, then review the suggested appointment times.'
+                        : mode === 'urgent' ? 'Choose an available time today. The whole visit must fit within the worker’s shift.'
                         : 'Automatically finds the soonest open slot (as early as 1 hour from now for online workers). No appointment is reserved until you accept a quotation.';
         }
         if (mode !== 'preferred_period') {
@@ -575,7 +576,7 @@ window.FixItDiscoveryMount = function () {
         }
         syncRequestedAtFromSelection();
         if (clearSelection) resetScheduleSuggestions();
-        if (clearSelection && mode === 'next_available' && selectedWorker) {
+        if (clearSelection && ['next_available', 'urgent'].includes(mode) && selectedWorker) {
             findAppointmentSuggestions();
         }
     }
@@ -658,7 +659,7 @@ window.FixItDiscoveryMount = function () {
             intro.className = 'guided-schedule-help';
             intro.textContent = data.preferred_unavailable
                 ? 'Your preferred time is unavailable. These alternatives are clearly labeled; choose one to continue.'
-                : mode === 'next_available'
+                : ['next_available', 'urgent'].includes(mode)
                     ? 'Choose the next eligible appointment or another available time.'
                     : 'Choose the requested time or another available time.';
             list.appendChild(intro);
@@ -678,7 +679,7 @@ window.FixItDiscoveryMount = function () {
                 option.dataset.scheduledAt = choice.scheduled_at;
                 option.setAttribute('aria-pressed', 'false');
                 const label = document.createElement('strong');
-                label.textContent = choice.kind === 'alternative' ? 'Alternative' : (mode === 'next_available' ? 'Earliest available' : 'Preferred');
+                label.textContent = choice.kind === 'alternative' ? 'Alternative' : (['next_available', 'urgent'].includes(mode) ? 'Earliest available' : 'Preferred');
                 const time = document.createElement('span');
                 time.textContent = choice.label;
                 option.append(label, time);
@@ -808,7 +809,7 @@ window.FixItDiscoveryMount = function () {
         });
 
         revalidateStep2Schedule();
-        if (mode === 'preferred_period' || mode === 'next_available') {
+        if (mode === 'preferred_period' || ['next_available', 'urgent'].includes(mode)) {
             later(findAppointmentSuggestions, 0);
         } else if (mode === 'specific' && d2?.value && s2?.value) {
             // A direct feasible request is authoritative immediately. The suggestion
@@ -948,7 +949,7 @@ window.FixItDiscoveryMount = function () {
                 ? `Preference: specific date and time (${appointmentLabel(document.getElementById('guidedRequestedAtInput')?.value || pref)})`
                 : mode === 'preferred_period'
                     ? `Preference: ${preferredDate}, ${preferredPeriod.toLowerCase()}`
-                    : 'Preference: next available appointment';
+                    : mode === 'urgent' ? 'Preference: urgent, today only' : 'Preference: next available appointment';
             [
                 ...(mode === 'multi_day' ? [projectDays.message.textContent,
                     ...projectSchedule().map(day => appointmentLabel(day.scheduled_at)+' · '+day.duration_minutes/60+' hours')] : [preference,

@@ -3,6 +3,12 @@ require_once __DIR__ . '/BookingWorkDays.php';
 require_once __DIR__ . '/../numeric_validation.php';
 
 final class BookingPricing {
+    public static function formatQuoteAmount(mixed $value): string {
+        // Older quotations can include centavos.
+        $amount = number_format((float)$value, 2);
+        return str_ends_with($amount, '.00') ? substr($amount, 0, -3) : $amount;
+    }
+
     public static function estimatedDuration(mixed $value): int {
         return validatedInteger($value, 'Estimated duration', 1, 8);
     }

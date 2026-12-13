@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/BookingPricing.php';
+require_once __DIR__.'/AppointmentValidator.php';
 
 final class AdminReports
 {
@@ -81,6 +82,13 @@ final class AdminReports
                 ON wd.booking_id=b.id AND wd.quotation_id <=> b.accepted_quotation_id";
             $workInfo="IF(wd.days_count IS NULL,'',CONCAT(' · ',DATE(wd.first_day),' to ',DATE(wd.last_day),
                 ' · ',wd.finished,'/',wd.days_count,' days completed · ',ROUND(wd.minutes_total/60,2),' hours'))";
+        }
+        if (AppointmentValidator::schedulingPreferencesEnabled($this->db)) {
+            $workJoin.=" LEFT JOIN booking_scheduling_preferences pref ON pref.booking_id=b.id";
+            $workInfo="CONCAT($workInfo, CASE
+                WHEN pref.scheduling_mode='urgent' THEN ' · Urgent (same day)'
+                WHEN pref.scheduling_mode='preferred_period' THEN CONCAT(' · Preferred ',COALESCE(pref.preferred_period,'anytime'))
+                ELSE '' END)";
         }
         $queries=[];
         $add = static function(string $type,string $id,string $booking,string $date,string $state,string $subject,

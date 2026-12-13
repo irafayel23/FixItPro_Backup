@@ -22,11 +22,11 @@ class SpecificServiceDiscovery {
         } elseif ($days) {
             throw new DomainException('Select a multi-day project to use multiple workdays.');
         }
-        if(!is_string($mode)||!in_array($mode,['specific','preferred_period','next_available'],true)
-            ||!is_string($period)||!in_array($period,['morning','afternoon','anytime'],true))throw new DomainException('Choose a supported scheduling preference.');
+        if(!is_string($mode)||!in_array($mode,['specific','preferred_period','next_available','urgent'],true)
+            ||!is_string($period)||!in_array($period,['morning','afternoon','anytime','evening'],true))throw new DomainException('Choose a supported scheduling preference.');
         if(!is_string($date)||!is_string($slot)||!in_array($sort,['recommended','rating','distance'],true))throw new DomainException('Choose valid discovery filters. Price sorting is not available for combined services.');
         if(($date!==''&&(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)||date('Y-m-d',strtotime($date))!==$date||$date<date('Y-m-d')))||($slot!==''&&($date===''||!in_array($slot,AppointmentValidator::STANDARD_SLOTS,true)))
-            ||($mode==='preferred_period'&&$date==='')||($mode==='next_available'&&($date!==''||$slot!=='')))throw new DomainException('Choose a valid appointment date and standard start time.');
+            ||($mode==='preferred_period'&&$date==='')||(in_array($mode,['next_available','urgent'],true)&&($date!==''||$slot!=='')))throw new DomainException('Choose a valid appointment date and standard start time.');
         $workerFilterId = null;
         if (isset($input['worker_id']) && $input['worker_id'] !== '') {
             if (!is_scalar($input['worker_id'])) throw new DomainException('Choose a valid worker filter.');
@@ -74,12 +74,12 @@ class SpecificServiceDiscovery {
             }elseif($mode==='specific'&&$date!==''&&$slot!==''){
                 if(!$validator->validateAppointment((int)$w['id'],$date.' '.$slot.':00',['for_slot_view'=>true,'estimated_duration_hours'=>$duration,'lat'=>$lat,'lng'=>$lng])['valid'])continue;
                 $scheduleStatus='Preferred time feasible';$suggestedAt=$date.' '.$slot.':00';
-            }elseif($mode==='preferred_period'||$mode==='next_available'){
+            }elseif($mode==='preferred_period'||in_array($mode,['next_available','urgent'],true)){
                 $suggestions=$validator->suggestAppointments((int)$w['id'],$duration*60,$mode,$mode==='preferred_period'?$date:null,$mode==='preferred_period'?$period:null);
                 $choice=$suggestions['preferred'][0]??$suggestions['alternatives'][0]??null;
                 if($choice===null)continue;
                 $suggestedAt=$choice['scheduled_at'];$scoreDate=substr($suggestedAt,0,10);
-                $scheduleStatus=$mode==='next_available'?'Upcoming time feasible':($suggestions['preferred']?'Preferred window feasible':'Alternative time available');
+                $scheduleStatus=in_array($mode,['next_available','urgent'],true)?($mode==='urgent'?'Available today':'Upcoming time feasible'):($suggestions['preferred']?'Preferred window feasible':'Alternative time available');
             }elseif($date!==''){
                 $available=false;foreach(AppointmentValidator::STANDARD_SLOTS as $time){if($validator->validateAppointment((int)$w['id'],$date.' '.$time.':00',['for_slot_view'=>true,'estimated_duration_hours'=>$duration,'lat'=>$lat,'lng'=>$lng])['valid']){$available=true;break;}}
                 if(!$available)continue;

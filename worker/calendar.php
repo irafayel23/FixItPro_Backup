@@ -305,7 +305,7 @@ include __DIR__ . '/../includes/header.php';
 
     <div class="card working-hours-card">
       <h2 class="worker-section-title" style="margin-bottom:.4rem;display:flex;align-items:center;gap:6px;"><?= svgIcon('calendar', 18) ?> Working Days &amp; Hours</h2>
-      <p style="font-size:.875rem;color:var(--text-muted);margin-bottom:.85rem">Available appointment starts follow the system’s listed time slots within your saved working hours (default 8:00 AM – 10:00 PM).</p>
+      <p style="font-size:.875rem;color:var(--text-muted);margin-bottom:.85rem">Evening visits run from 6 PM to 10 PM and must fit within your shift. Urgent requests require you to be online with at least one hour of notice.</p>
       <form method="POST">
         <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
         <input type="hidden" name="action" value="save_worker_schedule">

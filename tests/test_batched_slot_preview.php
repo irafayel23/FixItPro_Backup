@@ -49,8 +49,8 @@ $pdo->exec("
     INSERT INTO worker_unavailable_dates VALUES (1004,'2026-11-03');
     INSERT INTO bookings VALUES
         (1,8,'2026-11-03 08:00:00','accepted','2026-11-01',NULL,NULL,2,NULL,NULL),
-        (2,9,'2026-11-03 08:00:00','pending','2026-11-01',NULL,'2026-11-02 05:00:00',2,NULL,NULL),
-        (3,10,'2026-11-03 08:00:00','pending','2026-11-02',NULL,'2026-11-02 09:00:00',2,NULL,NULL);
+        (2,9,'2026-11-03 08:00:00','pending','2026-11-01 20:00:00',NULL,'2026-11-02 05:00:00',2,NULL,NULL),
+        (3,10,'2026-11-03 08:00:00','pending','2026-11-02 05:30:00',NULL,'2026-11-02 09:00:00',2,NULL,NULL);
 ");
 $validator = new AppointmentValidator($pdo, fn() => strtotime('2026-11-02 06:00:00'));
 $dates = ['2026-11-02', '2026-11-03'];
@@ -109,6 +109,16 @@ $periodSuggestions = $validator->suggestAppointments(8, 120, 'preferred_period',
 $periodAt = $periodSuggestions['preferred'][0]['scheduled_at'] ?? '';
 $check(str_starts_with($periodAt, '2026-11-03 ') && (int)substr($periodAt, 11, 2) >= 12,
     'Preferred-period suggestions must match the requested date and time of day.');
+$evening = $validator->suggestAppointments(8,120,'preferred_period','2026-11-03','evening');
+$check($evening['preferred'][0]['scheduled_at']==='2026-11-03 18:00:00','Evening starts at 6 PM.');
+$late = new AppointmentValidator($pdo, fn()=>strtotime('2026-11-02 17:00:00'));
+$urgent = $late->suggestAppointments(8,120,'urgent');
+$check(array_column($urgent['preferred'],'scheduled_at')===['2026-11-02 18:00:00'] && !$urgent['alternatives'],'Urgent must fit today with one hour notice.');
+$offline = $validator->suggestAppointments(2,120,'urgent');
+$check(!$offline['preferred'] && !$offline['alternatives'],'Offline workers cannot take urgent appointments.');
+$pdo->exec("UPDATE worker_schedule SET end_time='23:00:00' WHERE worker_id=1008");
+$check($validator->validateAppointment(8,'2026-11-03 20:00:00',['duration_minutes'=>120])['valid'], 'A visit ending at 10 PM must fit.');
+$check(!$validator->validateAppointment(8,'2026-11-03 20:30:00',['duration_minutes'=>120])['valid'], 'A visit extending past 10 PM must be blocked.');
 $nextSuggestions = $validator->suggestAppointments(8, 120, 'next_available');
 $nextAt = $nextSuggestions['preferred'][0]['scheduled_at'] ?? '';
 $check($nextAt !== '' && count($nextSuggestions['preferred']) === 1 && count($nextSuggestions['alternatives']) <= 3,

@@ -29,8 +29,8 @@ final class BookingWorkDays {
                 throw new DomainException('Choose a start time on the half hour.');
             $start = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$at,$zone);
             if (!$start || $start->format('Y-m-d H:i:s')!==$at || !is_int($minutes) || $minutes<1 || $minutes>480
-                || $start->modify("+$minutes minutes")->format('Y-m-d')!==$start->format('Y-m-d'))
-                throw new DomainException('Choose valid workdays of up to 8 hours each, ending the same day.');
+                || $start->modify("+$minutes minutes") > $start->setTime(22,0))
+                throw new DomainException('Choose valid workdays of up to 8 hours each, ending by 10 PM.');
             $date = $start->format('Y-m-d');
             if (isset($days[$date])) throw new DomainException('Use one work period per date.');
             $days[$date] = ['scheduled_at'=>$at,'duration_minutes'=>$minutes];

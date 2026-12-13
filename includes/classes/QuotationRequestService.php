@@ -56,6 +56,19 @@ final class QuotationRequestService {
         [$whole,$part]=array_pad(explode('.',$value),2,'');$part=str_pad($part,$scale,'0');
         if($positive&&trim($whole.$part,'0')==='')throw new DomainException('Quantity must be positive.');return $whole.'.'.$part;
     }
+    private static function validateWholePesos(array $lines): void {
+        foreach ($lines as [, , , $quantity, $price]) {
+            if (!str_ends_with($price, '.00')) {
+                throw new DomainException('Enter labor and material prices in whole pesos.');
+            }
+            // Quantities have three decimal places. Check fractional units without floating point rounding.
+            $fraction = (int)substr($quantity, -3);
+            if (($fraction * (int)$price) % 1000 !== 0) {
+                throw new DomainException('Choose a price and quantity that give a whole-peso total for each item.');
+            }
+        }
+    }
+
     public static function quantity($value,string $unit,bool $enforceDiscrete=true):string {
         $quantity=self::decimal($value,7,3,true);
         $discrete=['job','visit','point','fixture','item','unit'];
@@ -142,7 +155,7 @@ final class QuotationRequestService {
         $quantityMilli=(int)round((float)$quantity*1000);
         $below=$method==='fixed'?$amountCents*1000<$lowerCents*$quantityMilli:$amountCents<$lowerCents;
         $above=$method==='fixed'?$amountCents*1000>$upperCents*$quantityMilli:$amountCents>$upperCents;
-        if($below||$above)throw new DomainException($service['service_name_snapshot'].' labor must be within PHP '.number_format((float)$lower,2).'–'.number_format((float)$upper,2).' per '.$unit.'.'.($method==='fixed'?' Enter a Pakyawan amount whose equivalent rate is within that range for the confirmed quantity.':''));
+        if($below||$above)throw new DomainException($service['service_name_snapshot'].' labor must be within PHP '.BookingPricing::formatQuoteAmount($lower).'–'.BookingPricing::formatQuoteAmount($upper).' per '.$unit.'.'.($method==='fixed'?' Enter a Pakyawan amount whose equivalent rate is within that range for the confirmed quantity.':''));
         return [
             'service'=>[
                 'service_id'=>$sid,
@@ -216,7 +229,7 @@ final class QuotationRequestService {
             }
             $at=self::text($in['preferred_at']??null,19);$description=self::text($in['description']??null);if(BookingService::countWords($description)<5)throw new DomainException('Describe the job in at least five words.');
             $scopeReview=$this->screenDescriptionForCategories(array_values($serviceCategories),$description);
-            $mode=$in['scheduling_mode']??'specific';if(!is_string($mode)||!in_array($mode,['specific','preferred_period','next_available'],true))throw new DomainException('Choose a supported scheduling preference.');
+            $mode=$in['scheduling_mode']??'specific';if(!is_string($mode)||!in_array($mode,['specific','preferred_period','next_available','urgent'],true))throw new DomainException('Choose a supported scheduling preference.');
             $preferredDate=$in['preferred_date']??null;$preferredPeriod=$in['preferred_period']??null;
             if($preferredDate!==null&&!is_string($preferredDate))throw new DomainException('Invalid preferred date.');
             if($preferredPeriod!==null&&!is_string($preferredPeriod))throw new DomainException('Invalid preferred time of day.');
@@ -224,9 +237,8 @@ final class QuotationRequestService {
                 $date=DateTimeImmutable::createFromFormat('!Y-m-d',(string)$preferredDate,new DateTimeZone('Asia/Manila'));
                 $dateErrors=DateTimeImmutable::getLastErrors();
                 if(!$date||($dateErrors!==false&&($dateErrors['warning_count']||$dateErrors['error_count']))||$date->format('Y-m-d')!==$preferredDate
-                    ||!in_array($preferredPeriod,['morning','afternoon','anytime'],true))throw new DomainException('Choose a valid preferred date and time of day.');
-            }elseif($mode==='next_available'){$preferredDate=null;$preferredPeriod=null;}
-            else{$preferredDate=null;$preferredPeriod=null;}
+                    ||!in_array($preferredPeriod,['morning','afternoon','anytime','evening'],true))throw new DomainException('Choose a valid preferred date and time of day.');
+            }else{$preferredDate=null;$preferredPeriod=null;}
             $requestedAt=$in['requested_at']??$at;
             if($mode==='specific'){
                 if(!is_string($requestedAt))throw new DomainException('Choose a valid preferred appointment time.');
@@ -374,6 +386,7 @@ final class QuotationRequestService {
                 $amount=self::decimal($material['unit_amount']??null,10,2,false);if($supplier==='customer'&&$amount!=='0.00')throw new DomainException('Customer-supplied materials cannot be charged.');
                 $lines[]=[$sid,'material',$name,self::decimal($material['quantity']??null,7,3,true),$amount,self::text($material['unit']??null,80),$supplier,null];
             }
+            self::validateWholePesos($lines);
             $now=$this->p->query('SELECT NOW()')->fetchColumn();$expires=min(date('Y-m-d H:i:s',strtotime($now.' +24 hours')),$at);$version=$prior?(int)end($prior)['version']+1:1;
             $this->p->prepare("INSERT INTO booking_quotations(booking_id,customer_id,worker_id,version,total_amount,estimated_duration_minutes,proposed_scheduled_at,proposed_address,proposed_barangay,proposed_street,proposed_house_or_landmark,proposed_lat,proposed_lng,created_at,expires_at) VALUES (?,?,?,?,0,?,?,?,?,?,?,?,?,?,?)")->execute([$bid,$b['customer_id'],$u['id'],$version,$duration,$at,$b['address'],$b['service_barangay'],$b['service_street'],$b['service_house_or_landmark'],$b['lat'],$b['lng'],$now,$expires]);$qid=(int)$this->p->lastInsertId();
             BookingWorkDays::save($this->p,$bid,$qid,$days);
@@ -383,7 +396,7 @@ final class QuotationRequestService {
             $q=$this->p->prepare('SELECT COALESCE(SUM(line_amount),0) FROM booking_quotation_items WHERE quotation_id=?');$q->execute([$qid]);$total=(string)$q->fetchColumn();$total=self::decimal($total,16,2,false);
             $this->p->prepare("UPDATE booking_quotations SET total_amount=?,status='offered' WHERE id=? AND status='draft'")->execute([$total,$qid]);
             ScopeReviewService::flagAmbiguousBooking($this->p,$bid,$scopeReview,(int)$u['id'],'worker');
-            $this->event($b,(int)$u['id'],'worker','Quotation offered','Version '.$version.'; total PHP '.$total.'; no reservation or purchase authorization.',(int)$b['customer_id'],"quotation:$qid:offered");return $qid;
+            $this->event($b,(int)$u['id'],'worker','Quotation offered','Version '.$version.'; total PHP '.BookingPricing::formatQuoteAmount($total).'; no reservation or purchase authorization.',(int)$b['customer_id'],"quotation:$qid:offered");return $qid;
         });
     }
     public function reviseOffer(int $bid,array $in):int {
@@ -474,6 +487,7 @@ final class QuotationRequestService {
                 $amount=self::decimal($material['unit_amount']??null,10,2,false);if($supplier==='customer'&&$amount!=='0.00')throw new DomainException('Customer-supplied materials cannot be charged.');
                 $lines[]=[$sid,'material',$name,self::decimal($material['quantity']??null,7,3,true),$amount,self::text($material['unit']??null,80),$supplier,null];
             }
+            self::validateWholePesos($lines);
             // Ensure fk_3a_item_requested is satisfied without activating unapproved services on the active booking.
             $chkReq=$this->p->prepare('SELECT 1 FROM booking_requested_services WHERE booking_id=? AND service_id=?');
             $insReq=$this->p->prepare("INSERT INTO booking_requested_services(booking_id,service_id,service_name_snapshot,quantity,quantity_unit,progress_status) VALUES (?,?,?,?,?,'staged')");
@@ -495,7 +509,7 @@ final class QuotationRequestService {
             $total=self::decimal((string)$q->fetchColumn(),16,2,false);
             $this->p->prepare("UPDATE booking_quotations SET total_amount=?,status='offered' WHERE id=? AND status='draft'")->execute([$total,$qid]);
             ScopeReviewService::flagAmbiguousBooking($this->p,$bid,$scopeReview,(int)$u['id'],'worker');
-            $this->event($b,(int)$u['id'],'worker','Revised quotation offered','Version '.$version.'; total PHP '.$total.'; pending customer approval (no reservation change or purchase authorization yet).',(int)$b['customer_id'],"quotation:$qid:offered");
+            $this->event($b,(int)$u['id'],'worker','Revised quotation offered','Version '.$version.'; total PHP '.BookingPricing::formatQuoteAmount($total).'; pending customer approval (no reservation change or purchase authorization yet).',(int)$b['customer_id'],"quotation:$qid:offered");
             return $qid;
         });
     }
@@ -648,8 +662,8 @@ final class QuotationRequestService {
             }
             if($updB->rowCount()!==1)throw new DomainException('Booking status changed; refresh and retry.');
             $note=$isRevision
-                ?'Revision version '.$quote['version'].' accepted (PHP '.$quote['total_amount'].'); appointment updated to '.$quote['proposed_scheduled_at'].($quote['proposed_address']!==null&&!$isOnSiteVariation?' and address updated to '.$quote['proposed_address']:'').'.'
-                :'Version '.$quote['version'].' accepted (PHP '.$quote['total_amount'].'); appointment reserved for '.$quote['proposed_scheduled_at'].'.';
+                ?'Revision version '.$quote['version'].' accepted (PHP '.BookingPricing::formatQuoteAmount($quote['total_amount']).'); appointment updated to '.$quote['proposed_scheduled_at'].($quote['proposed_address']!==null&&!$isOnSiteVariation?' and address updated to '.$quote['proposed_address']:'').'.'
+                :'Version '.$quote['version'].' accepted (PHP '.BookingPricing::formatQuoteAmount($quote['total_amount']).'); appointment reserved for '.$quote['proposed_scheduled_at'].'.';
             ScopeReviewService::flagAmbiguousBooking($this->p,$bid,$scopeReview,$uid,'customer');
             $this->event($b,$uid,'customer',$isOnSiteVariation?'On-site variation accepted':($isRevision?'Revised quotation accepted':'Quotation accepted'),$note,(int)$b['worker_id'],"quotation:$qid:accepted",(string)$b['status']==='in_progress'?'in_progress':'accepted');
             if($isRevision&&!$isOnSiteVariation){

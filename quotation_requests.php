@@ -88,10 +88,10 @@ elseif($detail&&!empty($detail['services']))$discoveryReturnParams['services']=i
 if($workerName!==''&&ctype_digit((string)$newWorkerId)&&(int)$newWorkerId>0)$discoveryReturnParams['worker_id']=(int)$newWorkerId;
 $discoverBackUrl=BASE_URL.'/customer/discover.php'.($discoveryReturnParams?'?'.http_build_query($discoveryReturnParams):'');
 $schedulingMode=is_string($_POST['scheduling_mode']??null)?$_POST['scheduling_mode']:(is_string($_GET['scheduling_mode']??null)?$_GET['scheduling_mode']:'specific');
-if(!in_array($schedulingMode,['specific','preferred_period','next_available'],true))$schedulingMode='specific';
+if(!in_array($schedulingMode,['specific','preferred_period','next_available','urgent'],true))$schedulingMode='specific';
 $preferredDate=is_string($_POST['preferred_date']??null)?$_POST['preferred_date']:(is_string($_GET['preferred_date']??null)?$_GET['preferred_date']:'');
 $preferredPeriod=is_string($_POST['preferred_period']??null)?$_POST['preferred_period']:(is_string($_GET['preferred_period']??null)?$_GET['preferred_period']:'anytime');
-if(!in_array($preferredPeriod,['morning','afternoon','anytime'],true))$preferredPeriod='anytime';
+if(!in_array($preferredPeriod,['morning','afternoon','anytime','evening'],true))$preferredPeriod='anytime';
 $selectedSuggestionAt=is_string($_POST['preferred_at']??null)?$_POST['preferred_at']:'';
 $requestedAt=is_string($_POST['requested_at']??null)?$_POST['requested_at']:'';
 if($requestedAt===''&&is_string($_GET['preferred_at']??null))$requestedAt=$_GET['preferred_at'];
@@ -153,6 +153,7 @@ $requestChoice=static function(array $s,bool $checked):string {
   <select class="form-control" id="req-scheduling-mode" name="scheduling_mode">
     <option value="specific" <?= $schedulingMode==='specific'?'selected':'' ?>>A specific date and time</option>
     <option value="preferred_period" <?= $schedulingMode==='preferred_period'?'selected':'' ?>>A preferred date and time of day</option>
+    <option value="urgent" <?= $schedulingMode==='urgent'?'selected':'' ?>>Urgent (today only)</option>
     <option value="next_available" <?= $schedulingMode==='next_available'?'selected':'' ?>>The next available appointment</option>
   </select>
   <div class="quick-schedule-fields" id="req-specific-fields" <?= $schedulingMode==='specific'?'':'hidden' ?>>
@@ -171,6 +172,7 @@ $requestChoice=static function(array $s,bool $checked):string {
     <select class="form-control" id="req-preferred-period" name="preferred_period" <?= $schedulingMode==='preferred_period'?'':'disabled' ?>>
       <option value="anytime" <?= $preferredPeriod==='anytime'?'selected':'' ?>>Any time</option>
       <option value="morning" <?= $preferredPeriod==='morning'?'selected':'' ?>>Morning</option>
+      <option value="evening" <?= $preferredPeriod==='evening'?'selected':'' ?>>Evening (6 PM to 10 PM)</option>
       <option value="afternoon" <?= $preferredPeriod==='afternoon'?'selected':'' ?>>Afternoon</option>
     </select>
   </div>
@@ -266,6 +268,7 @@ const syncSchedulingMode=()=>{
     ? 'Choose your preferred date and start time. We’ll check the worker’s full appointment availability.'
     : preferred
       ? 'Choose a preferred date and time of day. Suggestions are not reservations.'
+      : mode==='urgent' ? 'Only online workers with enough time today can take this appointment.'
       : 'We’ll suggest the next eligible times based on this worker’s schedule. No appointment is reserved yet.';
 };
 const invalidateSchedule=()=>{syncSchedulingMode();clearSuggestions();};
@@ -531,7 +534,7 @@ if ($dStatus === 'quotation_pending') {
     <?php if ($customerOffer): ?>
       <div class="quotation-offer-preview">
         <span><small>Worker-proposed appointment · reserved only if accepted</small><strong><?= e($displayQuoteDate($customerOffer['proposed_scheduled_at'])) ?></strong></span>
-        <span><small>Total quotation</small><strong>₱<?= number_format((float)$customerOffer['total_amount'], 2) ?></strong></span>
+        <span><small>Total quotation</small><strong>₱<?= BookingPricing::formatQuoteAmount($customerOffer['total_amount']) ?></strong></span>
       </div>
     <?php endif ?>
   </div>
@@ -588,6 +591,7 @@ if ($dStatus === 'quotation_pending') {
   $scheduleDescription=match($scheduleMode) {
     'specific'=>'Specific date and time: '.(!empty($schedulePreference['requested_at'])?$displayQuoteDate($schedulePreference['requested_at']):'Not recorded'),
     'preferred_period'=>'Preferred date and time of day: '.(!empty($schedulePreference['preferred_date'])?date('M j, Y',strtotime($schedulePreference['preferred_date'])):'Not set').' · '.ucfirst((string)($schedulePreference['preferred_period']??'anytime')),
+    'urgent'=>'Urgent (same day)',
     default=>'Next available appointment',
   };
 ?>
@@ -654,15 +658,15 @@ if($isJob&&is_numeric($retryQuantity)&&(float)$retryQuantity===floor((float)$ret
 <fieldset class="hybrid-quotation-service" data-hybrid-line data-job="<?= $isJob?'1':'0' ?>" data-unit="<?= e($s['quantity_unit']) ?>" data-min="<?= e((string)($quotePriceMeta[$sid]['reference_price_lower']??'')) ?>" data-max="<?= e((string)($quotePriceMeta[$sid]['reference_price_upper']??'')) ?>" data-ceiling="<?= e((string)$s['quantity']) ?>">
 <legend><?= e($s['service_name_snapshot']) ?> <span class="text-muted">· <?= e($s['quantity_unit']) ?></span></legend>
 <div class="quotation-price-meta">
-  <span class="quotation-price-range-pill">Allowed labor · ₱<?= number_format((float)($quotePriceMeta[$sid]['reference_price_lower']??0),2) ?>–₱<?= number_format((float)($quotePriceMeta[$sid]['reference_price_upper']??0),2) ?> / <?= e($s['quantity_unit']) ?></span>
-  <span class="quotation-price-guide-pill">Starting price · <?= isset($quotePriceMeta[$sid]['starting_price'])?'₱'.number_format((float)$quotePriceMeta[$sid]['starting_price'],2):'Unavailable' ?> · guide only</span>
+  <span class="quotation-price-range-pill">Allowed labor · ₱<?= BookingPricing::formatQuoteAmount(($quotePriceMeta[$sid]['reference_price_lower']??0)) ?>–₱<?= BookingPricing::formatQuoteAmount(($quotePriceMeta[$sid]['reference_price_upper']??0)) ?> / <?= e($s['quantity_unit']) ?></span>
+  <span class="quotation-price-guide-pill">Starting price · <?= isset($quotePriceMeta[$sid]['starting_price'])?'₱'.BookingPricing::formatQuoteAmount($quotePriceMeta[$sid]['starting_price']):'Unavailable' ?> · guide only</span>
 </div>
 <p class="quotation-requested-quantity">Customer requested <strong><?= e($displayQuoteQuantity($s['quantity'],$s['quantity_unit'])) ?></strong></p>
 <label style="display:block;margin:.5rem 0;"><?= $isJob ? 'Number of jobs in this quote' : 'Quantity in this quote (' . e($s['quantity_unit']) . ')' ?><input class="form-control" name="quantities[<?= $sid ?>]" type="number" inputmode="decimal" min="0.001" step="0.001" value="<?= e($retryQuantity) ?>" required></label>
 <label data-quantity-reason-wrap hidden>Why is this quantity higher than requested?<textarea class="form-control" name="labor[<?= $sid ?>][quantity_reason]" maxlength="500" placeholder="Explain what changed and why."><?= e(is_scalar($retryEntry['quantity_reason']??null)?(string)$retryEntry['quantity_reason']:'') ?></textarea></label>
 <?php if($isJob): ?><p>Price type: <strong>One fixed total (automatic)</strong></p>
 <?php else: ?><label style="display:block;margin:.5rem 0;">How should labor be priced?<select class="form-control" data-pricing-method name="labor[<?= $sid ?>][method]" required><option value="fixed" <?= $retryMethod==='fixed'?'selected':'' ?>>One total price (Pakyawan)</option><option value="unit_based" <?= $retryMethod==='unit_based'?'selected':'' ?>>Rate per <?= e($s['quantity_unit']) ?></option></select></label><?php endif ?>
-<label style="display:block;margin:.5rem 0;"><span data-amount-label><?= $isJob||$retryMethod==='fixed'?'Total labor price':'Labor price per '.$s['quantity_unit'] ?> (PHP)</span><input class="form-control" name="labor[<?= $sid ?>][amount]" inputmode="decimal" value="<?= e($retryAmount) ?>" required placeholder="0.00"></label>
+<label style="display:block;margin:.5rem 0;"><span data-amount-label><?= $isJob||$retryMethod==='fixed'?'Total labor price':'Labor price per '.$s['quantity_unit'] ?> (PHP)</span><input class="form-control" name="labor[<?= $sid ?>][amount]" inputmode="numeric" pattern="[0-9]{1,10}" title="Enter whole pesos" value="<?= e(preg_replace('/\.00$/D', '', $retryAmount)) ?>" required placeholder="0"></label>
 <?php
   $spVal = $quotePriceMeta[$sid]['starting_price'] ?? null;
   $loVal = $quotePriceMeta[$sid]['reference_price_lower'] ?? null;
@@ -672,8 +676,8 @@ if($isJob&&is_numeric($retryQuantity)&&(float)$retryQuantity===floor((float)$ret
 ?>
 <?php if($hasValidSp || $catDesc !== ''): ?>
 <div class="fx-quote-quickfill" style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 .45rem;">
-  <?php if($hasValidSp): ?>
-    <button type="button" class="btn btn-ghost btn-sm" style="border:1px solid var(--border);min-height:36px;padding:.25rem .65rem;font-size:.78rem;" data-fill-price="<?= e(number_format((float)$spVal,2,'.','')) ?>">Use starting price (₱<?= number_format((float)$spVal,2) ?>)</button>
+  <?php if($hasValidSp && (float)$spVal === (float)(int)$spVal): ?>
+    <button type="button" class="btn btn-ghost btn-sm" style="border:1px solid var(--border);min-height:36px;padding:.25rem .65rem;font-size:.78rem;" data-fill-price="<?= e((string)(int)$spVal) ?>">Use starting price (₱<?= BookingPricing::formatQuoteAmount($spVal) ?>)</button>
   <?php endif ?>
   <?php if($catDesc !== ''): ?>
     <button type="button" class="btn btn-ghost btn-sm" style="border:1px solid var(--border);min-height:36px;padding:.25rem .65rem;font-size:.78rem;" data-fill-scope="<?= e($catDesc) ?>">Use standard scope</button>
@@ -718,13 +722,13 @@ durationHours.addEventListener('input',syncDuration);offerForm.addEventListener(
 const syncProposedAt=()=>{proposedAtInput.value=proposedDateInput.value&&proposedTimeInput.value?proposedDateInput.value+' '+proposedTimeInput.value+':00':'';};
 proposedDateInput.addEventListener('change',syncProposedAt);proposedTimeInput.addEventListener('change',syncProposedAt);offerForm.addEventListener('submit',syncProposedAt);syncProposedAt();
 document.querySelectorAll('#prepare-quotation [data-hybrid-line]').forEach(row=>{const method=row.querySelector('[data-pricing-method]'),scope=row.querySelector('[data-scope-note]'),scopeHelp=row.querySelector('[data-scope-help]'),label=row.querySelector('[data-amount-label]');const update=()=>{const fixed=row.dataset.job==='1'||method.value==='fixed';scope.required=fixed;label.textContent=(fixed?'Total labor price':'Labor price per '+row.dataset.unit)+' (PHP)';if(scopeHelp)scopeHelp.textContent=fixed?'Required for one total price: describe the included work in at least five words.':'Optional for a per-unit rate.';};if(method)method.addEventListener('change',update);update();});
-document.getElementById('add-material').addEventListener('click',()=>{const i=materialIndex++,row=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Material '+(i+1);row.append(legend);const label=document.createElement('label');label.textContent='Related requested service';const select=document.createElement('select');select.name=`materials[${i}][service_id]`;select.className='form-control';for(const s of requestedServices){const opt=document.createElement('option');opt.value=s.id;opt.textContent=s.name;select.append(opt);}label.append(select);row.append(label);for(const [field,title] of Object.entries({description:'Material description',quantity:'Quantity',unit:'Unit',unit_amount:'Unit amount (PHP)'})){const l=document.createElement('label');l.textContent=title;const input=document.createElement('input');input.className='form-control';input.name=`materials[${i}][${field}]`;input.required=true;l.append(input);row.append(l);}const supply=document.createElement('select');supply.className='form-control';supply.name=`materials[${i}][supplied_by]`;supply.setAttribute('aria-label','Material supplied by');for(const [value,title] of [['worker','Worker supplied'],['customer','Customer supplied (zero charge)']]){const opt=document.createElement('option');opt.value=value;opt.textContent=title;supply.append(opt);}row.append(supply);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove material';remove.className='btn btn-secondary';remove.onclick=()=>row.remove();row.append(remove);document.getElementById('material-lines').append(row);});
+document.getElementById('add-material').addEventListener('click',()=>{const i=materialIndex++,row=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Material '+(i+1);row.append(legend);const label=document.createElement('label');label.textContent='Related requested service';const select=document.createElement('select');select.name=`materials[${i}][service_id]`;select.className='form-control';for(const s of requestedServices){const opt=document.createElement('option');opt.value=s.id;opt.textContent=s.name;select.append(opt);}label.append(select);row.append(label);for(const [field,title] of Object.entries({description:'Material description',quantity:'Quantity',unit:'Unit',unit_amount:'Unit amount (whole pesos)'})){const l=document.createElement('label');l.textContent=title;const input=document.createElement('input');input.className='form-control';input.name=`materials[${i}][${field}]`;input.required=true;if(field==='unit_amount'){input.inputMode='numeric';input.pattern='[0-9]{1,10}';input.title='Enter whole pesos';}l.append(input);row.append(l);}const supply=document.createElement('select');supply.className='form-control';supply.name=`materials[${i}][supplied_by]`;supply.setAttribute('aria-label','Material supplied by');for(const [value,title] of [['worker','Worker supplied'],['customer','Customer supplied (zero charge)']]){const opt=document.createElement('option');opt.value=value;opt.textContent=title;supply.append(opt);}row.append(supply);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove material';remove.className='btn btn-secondary';remove.onclick=()=>row.remove();row.append(remove);document.getElementById('material-lines').append(row);});
 retryOfferMaterials.forEach((material,index)=>{
   document.getElementById('add-material').click();
   const row=document.querySelectorAll('#material-lines > fieldset')[index];
   for(const field of ['service_id','description','quantity','unit','unit_amount','supplied_by']){
     const control=row.querySelector(`[name="materials[${index}][${field}]"]`);
-    if(control&&material[field]!=null)control.value=material[field];
+    if(control&&material[field]!=null)control.value=field==='unit_amount' ? String(material[field]).replace(/\.00$/,'') : material[field];
   }
 });
 offerForm.addEventListener('click',e=>{
@@ -736,7 +740,7 @@ offerForm.addEventListener('click',e=>{
   if(matBtn){document.getElementById('add-material').click();const rows=document.querySelectorAll('#material-lines > fieldset');const last=rows[rows.length-1];if(last){const desc=last.querySelector('[name$="[description]"]');const unit=last.querySelector('[name$="[unit]"]');const qty=last.querySelector('[name$="[quantity]"]');if(desc)desc.value=matBtn.dataset.materialPreset||'';if(unit)unit.value=matBtn.dataset.materialUnit||'pc';if(qty){qty.value='1';qty.focus();qty.dispatchEvent(new Event('input',{bubbles:true}));}}}
 });
 const offerPreview=document.getElementById('offer-total-value');
-const peso=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'});
+const peso=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:0,maximumFractionDigits:0});
 const updateOfferPreview=()=>{
   let total=0,complete=true;
   document.querySelectorAll('#prepare-quotation [data-hybrid-line]').forEach(row=>{
@@ -744,16 +748,20 @@ const updateOfferPreview=()=>{
     const quantity=row.querySelector('[name^="quantities["]')?.value;
     const method=row.querySelector('[data-pricing-method]')?.value||'fixed';
     if(amount===''||quantity===''||!Number.isFinite(Number(amount))||!Number.isFinite(Number(quantity))){complete=false;return;}
-    total+=Number(amount)*(method==='unit_based'?Number(quantity):1);
+    const lineTotal=Number(amount)*(method==='unit_based'?Number(quantity):1);
+    if(!Number.isInteger(Number(amount)) || Math.abs(lineTotal-Math.round(lineTotal))>0.000001){complete=false;return;}
+    total+=Math.round(lineTotal);
   });
   document.querySelectorAll('#material-lines fieldset').forEach(row=>{
     if(row.querySelector('[name$="[supplied_by]"]')?.value==='customer')return;
     const amount=row.querySelector('[name$="[unit_amount]"]')?.value;
     const quantity=row.querySelector('[name$="[quantity]"]')?.value;
     if(amount===''||quantity===''||!Number.isFinite(Number(amount))||!Number.isFinite(Number(quantity))){complete=false;return;}
-    total+=Number(amount)*Number(quantity);
+    const lineTotal=Number(amount)*Number(quantity);
+    if(!Number.isInteger(Number(amount)) || Math.abs(lineTotal-Math.round(lineTotal))>0.000001){complete=false;return;}
+    total+=Math.round(lineTotal);
   });
-  offerPreview.textContent=complete?peso.format(total):'Enter labor and material amounts to preview the total';
+  offerPreview.textContent=complete?peso.format(total):'Enter whole pesos for prices and line totals';
 };
 offerForm.addEventListener('input',updateOfferPreview);
 offerForm.addEventListener('change',updateOfferPreview);
@@ -821,9 +829,9 @@ foreach($pdo->query("SELECT s.*,c.name category_name FROM service_catalog s JOIN
 <label style="display:block;margin-bottom:.75rem;">Proposed scope changes and reason for adjustment<textarea class="form-control" name="revision_note" required maxlength="1000"><?= e($revRetry && is_scalar($_POST['revision_note'] ?? null) ? (string)$_POST['revision_note'] : '') ?></textarea></label>
 <fieldset style="margin-bottom:.75rem;"><legend>Services, confirmed quantities and labor pricing</legend><p>Job services use Fixed Price automatically. Fixed amounts are charged once; other units may use a fixed amount or a unit rate. The accepted agreement and appointment remain unchanged until the Customer approves this revision.</p>
 <?php foreach($allRevServices as $s){$sid=(int)$s['id'];$unit=(string)($s['reference_price_unit']??'Job');$isJob=strcasecmp($unit,'Job')===0;$checked=in_array($sid,$revSelectedIds,true);$retryQty=$revRetry && is_scalar($postedQty[$sid]??null)?(string)$postedQty[$sid]:($activeQtys[$sid]??'1');$retryEntry=is_array($postedLabor[$sid]??null)?$postedLabor[$sid]:[];$retryMethod=is_scalar($retryEntry['method']??null)?(string)$retryEntry['method']:($activeMethods[$sid]??'fixed');if(!in_array($retryMethod,['fixed','unit_based'],true))$retryMethod='fixed';$retryAmount=is_scalar($retryEntry['amount']??null)?(string)$retryEntry['amount']:($activeLaborAmounts[$sid]??'');$retryScope=is_scalar($retryEntry['scope_note']??null)?(string)$retryEntry['scope_note']:($activeScopeNotes[$sid]??'');?>
-<div class="quotation-revision-service-row" data-revision-service-row data-job="<?= $isJob?'1':'0' ?>" data-unit="<?= e($unit) ?>" data-min="<?= e((string)($s['reference_price_lower']??'')) ?>" data-max="<?= e((string)($s['reference_price_upper']??'')) ?>" data-ceiling="<?= e((string)($activeQtys[$sid]??'')) ?>"><label><input type="checkbox" class="rev-service" value="<?= $sid ?>" <?= $checked?'checked':'' ?>> <?= e($s['category_name'].' — '.$s['name']) ?></label><div class="quotation-price-meta"><span class="quotation-price-range-pill">Allowed labor · ₱<?= number_format((float)($s['reference_price_lower']??0),2) ?>–₱<?= number_format((float)($s['reference_price_upper']??0),2) ?> / <?= e($unit) ?></span><span class="quotation-price-guide-pill">Starting price · <?= isset($quotePriceMeta[$sid]['starting_price'])?'₱'.number_format((float)$quotePriceMeta[$sid]['starting_price'],2):'Unavailable' ?> · guide only</span></div><label>Confirmed quantity / measurement<input class="form-control" data-revision-quantity name="quantities[<?= $sid ?>]" inputmode="decimal" min="0.001" step="0.001" value="<?= e((string)$retryQty) ?>" <?= $checked?'required':'disabled' ?>></label>
+<div class="quotation-revision-service-row" data-revision-service-row data-job="<?= $isJob?'1':'0' ?>" data-unit="<?= e($unit) ?>" data-min="<?= e((string)($s['reference_price_lower']??'')) ?>" data-max="<?= e((string)($s['reference_price_upper']??'')) ?>" data-ceiling="<?= e((string)($activeQtys[$sid]??'')) ?>"><label><input type="checkbox" class="rev-service" value="<?= $sid ?>" <?= $checked?'checked':'' ?>> <?= e($s['category_name'].' — '.$s['name']) ?></label><div class="quotation-price-meta"><span class="quotation-price-range-pill">Allowed labor · ₱<?= BookingPricing::formatQuoteAmount(($s['reference_price_lower']??0)) ?>–₱<?= BookingPricing::formatQuoteAmount(($s['reference_price_upper']??0)) ?> / <?= e($unit) ?></span><span class="quotation-price-guide-pill">Starting price · <?= isset($quotePriceMeta[$sid]['starting_price'])?'₱'.BookingPricing::formatQuoteAmount($quotePriceMeta[$sid]['starting_price']):'Unavailable' ?> · guide only</span></div><label>Confirmed quantity / measurement<input class="form-control" data-revision-quantity name="quantities[<?= $sid ?>]" inputmode="decimal" min="0.001" step="0.001" value="<?= e((string)$retryQty) ?>" <?= $checked?'required':'disabled' ?>></label>
 <?php if($isJob):?><p>Pricing method: <strong>Fixed Price (automatic)</strong></p><?php else:?><label>Labor pricing method<select class="form-control" data-pricing-method name="labor[<?= $sid ?>][method]" <?= $checked?'':'disabled' ?>><option value="fixed" <?= $retryMethod==='fixed'?'selected':'' ?>>Fixed Price (Pakyawan)</option><option value="unit_based" <?= $retryMethod==='unit_based'?'selected':'' ?>>Unit-Based Pricing</option></select></label><?php endif ?>
-<label><span data-amount-label><?= $isJob||$retryMethod==='fixed'?'Fixed labor amount':'Labor rate per '.$unit ?> (PHP)</span><input class="form-control" data-revision-labor name="labor[<?= $sid ?>][amount]" inputmode="decimal" value="<?= e($retryAmount) ?>" placeholder="0.00" <?= $checked?'required':'disabled' ?>></label><small data-price-error style="display:block;color:var(--color-danger);"></small>
+<label><span data-amount-label><?= $isJob||$retryMethod==='fixed'?'Fixed labor amount':'Labor rate per '.$unit ?> (PHP)</span><input class="form-control" data-revision-labor name="labor[<?= $sid ?>][amount]" inputmode="numeric" pattern="[0-9]{1,10}" title="Enter whole pesos" value="<?= e(preg_replace('/\.00$/D', '', $retryAmount)) ?>" placeholder="0" <?= $checked?'required':'disabled' ?>></label><small data-price-error style="display:block;color:var(--color-danger);"></small>
 <label data-quantity-reason-wrap hidden>Why is the quantity above the customer request or approved amount?<textarea class="form-control" name="labor[<?= $sid ?>][quantity_reason]" maxlength="500" placeholder="Explain what measurement or work changed for customer approval." <?= $checked?'':'disabled' ?>><?= e(is_scalar($retryEntry['quantity_reason']??null)?(string)$retryEntry['quantity_reason']:'') ?></textarea></label>
 <label>Included scope and deliverables (at least five words for fixed price)<textarea class="form-control" data-scope-note name="labor[<?= $sid ?>][scope_note]" maxlength="1000" <?= $checked&&($isJob||$retryMethod==='fixed')?'required':'' ?> <?= $checked?'':'disabled' ?>><?= e($retryScope) ?></textarea></label></div>
 <?php } ?></fieldset><input type="hidden" name="services" id="rev-services" value="<?= e(implode(',',$revSelectedIds)) ?>">
@@ -881,14 +889,14 @@ const syncRevisionServices=()=>{
 revForm.addEventListener('change',event=>{if(event.target.classList.contains('rev-service')||event.target.matches('[data-pricing-method]'))syncRevisionServices();});
 revForm.addEventListener('submit',syncRevisionServices);
 syncRevisionServices();
-document.getElementById('add-rev-material').addEventListener('click',()=>{const i=revMaterialIndex++,row=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Material '+(i+1);row.append(legend);const label=document.createElement('label');label.textContent='Related service';const select=document.createElement('select');select.name=`materials[${i}][service_id]`;select.className='form-control';for(const s of revServices){const opt=document.createElement('option');opt.value=s.id;opt.textContent=s.name;select.append(opt);}label.append(select);row.append(label);for(const [field,title] of Object.entries({description:'Material description',quantity:'Quantity',unit:'Unit',unit_amount:'Unit amount (PHP)'})){const l=document.createElement('label');l.textContent=title;const input=document.createElement('input');input.className='form-control';input.name=`materials[${i}][${field}]`;input.required=true;l.append(input);row.append(l);}const supply=document.createElement('select');supply.className='form-control';supply.name=`materials[${i}][supplied_by]`;supply.setAttribute('aria-label','Material supplied by');for(const [value,title] of [['worker','Worker supplied'],['customer','Customer supplied (zero charge)']]){const opt=document.createElement('option');opt.value=value;opt.textContent=title;supply.append(opt);}row.append(supply);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove material';remove.className='btn btn-secondary';remove.onclick=()=>row.remove();row.append(remove);document.getElementById('rev-material-lines').append(row);});
+document.getElementById('add-rev-material').addEventListener('click',()=>{const i=revMaterialIndex++,row=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Material '+(i+1);row.append(legend);const label=document.createElement('label');label.textContent='Related service';const select=document.createElement('select');select.name=`materials[${i}][service_id]`;select.className='form-control';for(const s of revServices){const opt=document.createElement('option');opt.value=s.id;opt.textContent=s.name;select.append(opt);}label.append(select);row.append(label);for(const [field,title] of Object.entries({description:'Material description',quantity:'Quantity',unit:'Unit',unit_amount:'Unit amount (whole pesos)'})){const l=document.createElement('label');l.textContent=title;const input=document.createElement('input');input.className='form-control';input.name=`materials[${i}][${field}]`;input.required=true;if(field==='unit_amount'){input.inputMode='numeric';input.pattern='[0-9]{1,10}';input.title='Enter whole pesos';}l.append(input);row.append(l);}const supply=document.createElement('select');supply.className='form-control';supply.name=`materials[${i}][supplied_by]`;supply.setAttribute('aria-label','Material supplied by');for(const [value,title] of [['worker','Worker supplied'],['customer','Customer supplied (zero charge)']]){const opt=document.createElement('option');opt.value=value;opt.textContent=title;supply.append(opt);}row.append(supply);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove material';remove.className='btn btn-secondary';remove.onclick=()=>row.remove();row.append(remove);document.getElementById('rev-material-lines').append(row);});
 const retryRevisionMaterials=<?= json_encode($retryMaterials, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
 retryRevisionMaterials.forEach((material,index)=>{
   document.getElementById('add-rev-material').click();
   const row=document.getElementById('rev-material-lines').lastElementChild;
   for(const field of ['service_id','description','quantity','unit','unit_amount','supplied_by']){
     const control=row.querySelector(`[name="materials[${index}][${field}]"]`);
-    if(control && material[field]!=null) control.value=material[field];
+    if(control && material[field]!=null) control.value=field==='unit_amount' ? String(material[field]).replace(/\.00$/,'') : material[field];
   }
 });
 const revisionTotal=document.getElementById('revision-total-value');
@@ -898,15 +906,19 @@ const refreshRevisionTotal=()=>{
     if(!row.querySelector('.rev-service').checked)return;
     const amount=row.querySelector('[data-revision-labor]').value,quantity=row.querySelector('[data-revision-quantity]').value;
     if(amount===''||quantity===''||!Number.isFinite(Number(amount))||!Number.isFinite(Number(quantity))){complete=false;return;}
-    total+=Number(amount)*(row.querySelector('[data-pricing-method]')?.value==='unit_based'?Number(quantity):1);
+    const lineTotal=Number(amount)*(row.querySelector('[data-pricing-method]')?.value==='unit_based'?Number(quantity):1);
+    if(!Number.isInteger(Number(amount)) || Math.abs(lineTotal-Math.round(lineTotal))>0.000001){complete=false;return;}
+    total+=Math.round(lineTotal);
   });
   revForm.querySelectorAll('#rev-material-lines fieldset').forEach(row=>{
     if(row.querySelector('[name$="[supplied_by]"]')?.value==='customer')return;
     const amount=row.querySelector('[name$="[unit_amount]"]')?.value,quantity=row.querySelector('[name$="[quantity]"]')?.value;
     if(amount===''||quantity===''||!Number.isFinite(Number(amount))||!Number.isFinite(Number(quantity))){complete=false;return;}
-    total+=Number(amount)*Number(quantity);
+    const lineTotal=Number(amount)*Number(quantity);
+    if(!Number.isInteger(Number(amount)) || Math.abs(lineTotal-Math.round(lineTotal))>0.000001){complete=false;return;}
+    total+=Math.round(lineTotal);
   });
-  revisionTotal.textContent=complete?new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(total):'Enter labor and material amounts to preview the total';
+  revisionTotal.textContent=complete?new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:0,maximumFractionDigits:0}).format(total):'Enter whole pesos for prices and line totals';
 };
 revForm.addEventListener('input',refreshRevisionTotal);revForm.addEventListener('change',refreshRevisionTotal);
 revForm.addEventListener('click',event=>{if(event.target.closest('#add-rev-material, #rev-material-lines button'))queueMicrotask(refreshRevisionTotal);});
@@ -934,7 +946,7 @@ if ($requestsEnabled && $detail['status'] === 'in_progress' && SpecificQuoteTrav
 ?>
 <details class="card quotation-history-entry" id="quotation-<?= (int)$q['id'] ?>" <?= $quoteIndex === 0 || $canRespond ? 'open' : '' ?>>
   <summary><span class="quotation-history-title">Quotation #<?= (int)$q['id'] ?> · Version <?= (int)$q['version'] ?><?= $isRev ? ' · Revised offer' : ' · Initial offer' ?></span>
-    <span class="quotation-history-meta"><strong>₱<?= number_format((float)$q['total_amount'], 2) ?></strong><span data-status="<?= e($q['effective_status']) ?>"><?= e(ucwords(str_replace('_', ' ', $q['effective_status']))) ?></span><?php if($q['effective_status']==='offered'): ?><span class="badge badge-warning" data-quote-countdown="<?= e($q['expires_at']) ?>" style="font-variant-numeric:tabular-nums;">Active offer</span><?php endif ?></span></summary>
+    <span class="quotation-history-meta"><strong>₱<?= BookingPricing::formatQuoteAmount($q['total_amount']) ?></strong><span data-status="<?= e($q['effective_status']) ?>"><?= e(ucwords(str_replace('_', ' ', $q['effective_status']))) ?></span><?php if($q['effective_status']==='offered'): ?><span class="badge badge-warning" data-quote-countdown="<?= e($q['expires_at']) ?>" style="font-variant-numeric:tabular-nums;">Active offer</span><?php endif ?></span></summary>
   <div class="quotation-history-body">
     <?php showWorkDays(BookingWorkDays::rows($pdo,(int)$bid,(int)$q['id']),'Workdays covered by this total',$dStatus==='cancelled'); ?>
     <dl class="quotation-history-facts">
@@ -956,28 +968,28 @@ if ($requestsEnabled && $detail['status'] === 'in_progress' && SpecificQuoteTrav
       <div class="fx-rev-delta-grid">
         <div class="fx-rev-delta-card">
           <span>Original Approved</span>
-          <strong>₱<?= number_format((float)$comparison['original_total_amount'],2) ?></strong>
+          <strong>₱<?= BookingPricing::formatQuoteAmount($comparison['original_total_amount']) ?></strong>
           <small><?= e($comparison['original_reference']) ?></small>
         </div>
         <div class="fx-rev-delta-card">
           <span>Net Adjustment</span>
-          <strong>₱<?= e($comparison['net_adjustment']) ?></strong>
-          <small>Labor: ₱<?= e($comparison['labor_delta']) ?> · Mat: ₱<?= e($comparison['materials_delta']) ?></small>
+          <strong>₱<?= e(preg_replace('/\.00$/D', '', $comparison['net_adjustment'])) ?></strong>
+          <small>Labor: ₱<?= e(preg_replace('/\.00$/D', '', $comparison['labor_delta'])) ?> · Mat: ₱<?= e(preg_replace('/\.00$/D', '', $comparison['materials_delta'])) ?></small>
         </div>
         <div class="fx-rev-delta-card is-revised">
           <span>Revised Total</span>
-          <strong>₱<?= number_format((float)$comparison['revised_total'],2) ?></strong>
+          <strong>₱<?= BookingPricing::formatQuoteAmount($comparison['revised_total']) ?></strong>
           <small>Requires approval</small>
         </div>
       </div>
       <p>Proposed scope changes and reason: <?= e((string)($q['revision_note']??'')) ?></p>
-      <?php if(!empty($comparison['item_adjustments'])):?><h5>Additional, removed, or changed charges</h5><ul><?php foreach($comparison['item_adjustments'] as $adjustment):?><li><?= e(ucfirst($adjustment['item_type']).' — '.$adjustment['description']) ?>: ₱<?= number_format((float)$adjustment['original_amount'],2) ?> → ₱<?= number_format((float)$adjustment['revised_amount'],2) ?> (<?= e($adjustment['delta']) ?>)</li><?php endforeach ?></ul><?php endif ?>
+      <?php if(!empty($comparison['item_adjustments'])):?><h5>Additional, removed, or changed charges</h5><ul><?php foreach($comparison['item_adjustments'] as $adjustment):?><li><?= e(ucfirst($adjustment['item_type']).' — '.$adjustment['description']) ?>: ₱<?= BookingPricing::formatQuoteAmount($adjustment['original_amount']) ?> → ₱<?= BookingPricing::formatQuoteAmount($adjustment['revised_amount']) ?> (<?= e(preg_replace('/\.00$/D', '', $adjustment['delta'])) ?>)</li><?php endforeach ?></ul><?php endif ?>
       <p>The existing agreement remains effective unless you accept this revision.</p></section><?php endif ?>
     <h4>Itemized quotation</h4><ul class="quotation-price-lines"><?php foreach($q['items'] as $line):
       $isLabor=$line['item_type']==='labor';$lineMethod=$line['pricing_method']??null;
-      $priceDescription=$isLabor?($lineMethod==='fixed'?'Fixed labor amount':($lineMethod==='unit_based'?'Labor rate: ₱'.number_format((float)$line['unit_amount'],2).' per '.$line['unit_label']:'Legacy labor line')):'Material: '.$displayQuoteQuantity($line['quantity'],$line['unit_label']?:'unit').' × ₱'.number_format((float)$line['unit_amount'],2).' ('.($line['supplied_by']==='customer'?'Customer supplied — no charge':'Worker supplied').')';
-    ?><li><span><strong><?= e($line['description']) ?></strong> · <?= e($priceDescription) ?></span><strong>₱<?= number_format((float)$line['line_amount'], 2) ?></strong></li><?php endforeach ?></ul>
-    <dl class="quotation-history-facts"><div><dt>Labor subtotal</dt><dd>₱<?= number_format((float)$q['labor_subtotal'],2) ?></dd></div><div><dt>Materials subtotal</dt><dd>₱<?= number_format((float)$q['materials_subtotal'],2) ?></dd></div><div><dt>Total quotation</dt><dd><strong>₱<?= number_format((float)$q['total_amount'],2) ?></strong></dd></div></dl>
+      $priceDescription=$isLabor?($lineMethod==='fixed'?'Fixed labor amount':($lineMethod==='unit_based'?'Labor rate: ₱'.BookingPricing::formatQuoteAmount($line['unit_amount']).' per '.$line['unit_label']:'Legacy labor line')):'Material: '.$displayQuoteQuantity($line['quantity'],$line['unit_label']?:'unit').' × ₱'.BookingPricing::formatQuoteAmount($line['unit_amount']).' ('.($line['supplied_by']==='customer'?'Customer supplied — no charge':'Worker supplied').')';
+    ?><li><span><strong><?= e($line['description']) ?></strong> · <?= e($priceDescription) ?></span><strong>₱<?= BookingPricing::formatQuoteAmount($line['line_amount']) ?></strong></li><?php endforeach ?></ul>
+    <dl class="quotation-history-facts"><div><dt>Labor subtotal</dt><dd>₱<?= BookingPricing::formatQuoteAmount($q['labor_subtotal']) ?></dd></div><div><dt>Materials subtotal</dt><dd>₱<?= BookingPricing::formatQuoteAmount($q['materials_subtotal']) ?></dd></div><div><dt>Total quotation</dt><dd><strong>₱<?= BookingPricing::formatQuoteAmount($q['total_amount']) ?></strong></dd></div></dl>
     <p class="text-muted"><?= $q['effective_status'] === 'accepted' ? 'This quotation is the accepted agreement.' : 'This quotation is a proposal.' ?> Additional work, materials, and charges require explicit approval.</p>
     <?php if($canRespond): ?>
       <?php if($role === 'customer'): ?><form method="post" class="quotation-decision"><input type="hidden" name="csrf_token" value="<?= e(csrf()) ?>"><input type="hidden" name="action" value="accept"><input type="hidden" name="quotation_id" value="<?= (int)$q['id'] ?>"><button class="btn btn-primary"><?= $offeredOnSite ? 'Approve on-site variation and updated price' : ($isRev ? 'Accept revised quotation and update reservation' : 'Accept quotation and reserve appointment') ?></button></form><?php endif ?>
@@ -1099,11 +1111,11 @@ $appointmentTimeLabel = match ($r['status']) {
 <?php if($role==='worker'): ?>
 <article class="card worker-request-card" data-qr-bucket="<?= e($rBucket) ?>" data-qr-text="<?= e(strtolower('#'.$r['id'].' '.($r['summary']??'').' '.$r['customer_name'].' '.$r['worker_name'])) ?>">
   <div class="worker-request-icon" aria-hidden="true"><?= e($r['category_icon'] ?: '🛠') ?></div>
-  <div class="worker-request-main"><div class="worker-request-heading"><a href="?id=<?= (int)$r['id'] ?>">Request #<?= (int)$r['id'] ?> · <?= e($r['summary']??'') ?></a><span class="badge <?= $rBucket==='quotation_pending'?'badge-warning':($rBucket==='active'?'badge-success':'badge-neutral') ?>"><?= e(ucwords(str_replace('_',' ',$r['status']))) ?></span></div><p>From <strong><?= e($r['customer_name']) ?></strong> <span aria-hidden="true">·</span> <?= e($appointmentTimeLabel) ?>: <?= e(date('M j, Y · g:i A', strtotime($r['scheduled_at']))) ?></p><?php if((float)($r['display_total']??0)>0):?><small>Fixed quotation: ₱<?= number_format((float)$r['display_total'],2) ?></small><?php endif ?></div>
+  <div class="worker-request-main"><div class="worker-request-heading"><a href="?id=<?= (int)$r['id'] ?>">Request #<?= (int)$r['id'] ?> · <?= e($r['summary']??'') ?></a><span class="badge <?= $rBucket==='quotation_pending'?'badge-warning':($rBucket==='active'?'badge-success':'badge-neutral') ?>"><?= e(ucwords(str_replace('_',' ',$r['status']))) ?></span></div><p>From <strong><?= e($r['customer_name']) ?></strong> <span aria-hidden="true">·</span> <?= e($appointmentTimeLabel) ?>: <?= e(date('M j, Y · g:i A', strtotime($r['scheduled_at']))) ?></p><?php if((float)($r['display_total']??0)>0):?><small>Fixed quotation: ₱<?= BookingPricing::formatQuoteAmount($r['display_total']) ?></small><?php endif ?></div>
   <div class="worker-request-actions"><a class="btn <?= $rBucket==='quotation_pending'?'btn-primary':'btn-outline' ?> btn-sm" href="?id=<?= (int)$r['id'] ?><?= $rBucket==='quotation_pending'?'#prepare-quotation':'' ?>"><?= $rBucket==='quotation_pending'?'Send quote':'Open request' ?></a><a class="btn btn-ghost btn-sm" href="<?= e(BASE_URL) ?>/chat.php?booking_id=<?= (int)$r['id'] ?>">Message</a><?php if($rBucket==='quotation_pending'):?><a class="btn btn-ghost btn-sm" href="?id=<?= (int)$r['id'] ?>#decline-request">Decline</a><?php endif ?></div>
 </article>
 <?php else: ?>
-<article class="card" data-qr-bucket="<?= e($rBucket) ?>" data-qr-text="<?= e(strtolower('#'.$r['id'].' '.($r['summary']??'').' '.$r['customer_name'].' '.$r['worker_name'])) ?>" style="padding:1rem;margin-bottom:.75rem"><div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;"><div><a href="?id=<?= (int)$r['id'] ?>" style="font-weight:700;">Request #<?= (int)$r['id'] ?> — <?= e($r['summary']??'') ?></a><p style="margin:.25rem 0 0;font-size:.875rem;color:var(--text-secondary);"><?= e($r['customer_name']) ?> → <?= e($r['worker_name']) ?> · <?= $role==='customer'?e($appointmentTimeLabel).': ':'' ?><?= e($r['scheduled_at']) ?></p></div><div style="display:flex;align-items:center;gap:.75rem;"><span data-status="<?= e($r['status']) ?>"><?= e(ucwords(str_replace('_',' ',$r['status']))) ?></span><?php if((float)($r['display_total']??0)>0):?><strong>PHP <?= number_format((float)$r['display_total'],2) ?></strong><?php endif ?><a class="btn btn-secondary btn-sm" href="?id=<?= (int)$r['id'] ?>">Open</a></div></div></article>
+<article class="card" data-qr-bucket="<?= e($rBucket) ?>" data-qr-text="<?= e(strtolower('#'.$r['id'].' '.($r['summary']??'').' '.$r['customer_name'].' '.$r['worker_name'])) ?>" style="padding:1rem;margin-bottom:.75rem"><div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;"><div><a href="?id=<?= (int)$r['id'] ?>" style="font-weight:700;">Request #<?= (int)$r['id'] ?> — <?= e($r['summary']??'') ?></a><p style="margin:.25rem 0 0;font-size:.875rem;color:var(--text-secondary);"><?= e($r['customer_name']) ?> → <?= e($r['worker_name']) ?> · <?= $role==='customer'?e($appointmentTimeLabel).': ':'' ?><?= e($r['scheduled_at']) ?></p></div><div style="display:flex;align-items:center;gap:.75rem;"><span data-status="<?= e($r['status']) ?>"><?= e(ucwords(str_replace('_',' ',$r['status']))) ?></span><?php if((float)($r['display_total']??0)>0):?><strong>PHP <?= BookingPricing::formatQuoteAmount($r['display_total']) ?></strong><?php endif ?><a class="btn btn-secondary btn-sm" href="?id=<?= (int)$r['id'] ?>">Open</a></div></div></article>
 <?php endif; endforeach; endif; ?>
 <?php
 $requestRangeStart=$requestTotal>0?$requestOffset+1:0;
@@ -1132,8 +1144,9 @@ $requestRangeEnd=min($requestOffset+$requestPageSize,$requestTotal);
       const rate=fixed?value/qty:value;
       let error='';
       if(amount.value!=='' && quantity?.value!=='' && Number.isFinite(rate)){
-        if(!Number.isFinite(min)||!Number.isFinite(max)||min<=0||max<min)error='Validated Service Price Range is unavailable.';
-        else if(qty<=0||rate<min-0.000001||rate>max+0.000001)error='Labor must be ₱'+min.toFixed(2)+'–₱'+max.toFixed(2)+' per '+row.dataset.unit+(fixed?' (Pakyawan equivalent for the confirmed quantity).':'.');
+        if(!Number.isInteger(value) || (!fixed && Math.abs(value*qty-Math.round(value*qty))>0.000001))error='Enter a whole-peso price and line total.';
+        else if(!Number.isFinite(min)||!Number.isFinite(max)||min<=0||max<min)error='Validated Service Price Range is unavailable.';
+        else if(qty<=0||rate<min-0.000001||rate>max+0.000001)error='Labor must be ₱'+String(min)+'–₱'+String(max)+' per '+row.dataset.unit+(fixed?' (Pakyawan equivalent for the confirmed quantity).':'.');
       }
       amount.setCustomValidity(error);
       if(message)message.textContent=error;

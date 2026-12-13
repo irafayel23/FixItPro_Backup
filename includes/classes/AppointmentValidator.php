@@ -253,7 +253,7 @@ class AppointmentValidator {
         $range = $pdo->query('SELECT MIN(start_time) AS first_start, MAX(end_time) AS last_end FROM worker_schedule WHERE is_working=1')->fetch(PDO::FETCH_ASSOC);
         if (!$range || !$range['first_start'] || !$range['last_end']) return self::STANDARD_SLOTS;
         $first = substr($range['first_start'], 0, 5);
-        $last = substr($range['last_end'], 0, 5);
+        $last = min('22:00', substr($range['last_end'], 0, 5));
         return array_values(array_filter(self::STANDARD_SLOTS, static fn(string $time): bool => $time >= $first && $time < $last));
     }
 
@@ -265,7 +265,7 @@ class AppointmentValidator {
         ?string $preferredPeriod = null,
         ?string $requestedAt = null
     ): array {
-        if (!in_array($mode, ['specific', 'preferred_period', 'next_available'], true)) {
+        if (!in_array($mode, ['specific', 'preferred_period', 'next_available','urgent'], true)) {
             throw new InvalidArgumentException('Choose a supported scheduling preference.');
         }
         if ($durationMinutes < 1 || $durationMinutes > 480) {
@@ -284,7 +284,7 @@ class AppointmentValidator {
         };
         $preferredDate = $dateValue($preferredDate, 'preferred date');
         if ($mode === 'preferred_period' && ($preferredDate === null
-            || !in_array($preferredPeriod, ['morning', 'afternoon', 'anytime'], true))) {
+            || !in_array($preferredPeriod, ['morning', 'afternoon', 'anytime','evening'], true))) {
             throw new InvalidArgumentException('Choose a preferred date and time of day.');
         }
         $requestedTime = null;
@@ -300,6 +300,8 @@ class AppointmentValidator {
 
         $worker = $this->getWorkerContext($workerUserId);
         if (!$worker) throw new DomainException('Worker profile not found.');
+        $urgent = $mode === 'urgent';
+        if ($urgent) $preferredDate = null;
         $startDate = $preferredDate ?? date('Y-m-d', ($this->clock)());
         $latestDate = $startDate;
         $dateQueries = [
@@ -309,13 +311,13 @@ class AppointmentValidator {
         if (self::scheduleExceptionsEnabled($this->pdo)) {
             $dateQueries[] = 'SELECT MAX(DATE(unavailable_until)) FROM worker_schedule_exceptions WHERE worker_id=?';
         }
-        foreach ($dateQueries as $sql) {
+        foreach ($urgent ? [] : $dateQueries as $sql) {
             $query = $this->pdo->prepare($sql);
             $query->execute([(int)$worker['profile_id']]);
             $value = $query->fetchColumn();
             if (is_string($value) && $value > $latestDate) $latestDate = $value;
         }
-        $lastDate = date('Y-m-d', strtotime($latestDate . ' +7 days'));
+        $lastDate = $urgent ? $startDate : date('Y-m-d', strtotime($latestDate . ' +7 days'));
         $preferred = [];
         $alternatives = [];
         $weekStart = $startDate;
@@ -335,8 +337,9 @@ class AppointmentValidator {
                     $periodMatches = $mode !== 'preferred_period'
                         || $preferredPeriod === 'anytime'
                         || ($preferredPeriod === 'morning' && $time < '12:00')
-                        || ($preferredPeriod === 'afternoon' && $time >= '12:00');
-                    $matchesPreference = $mode === 'next_available'
+                        || ($preferredPeriod === 'afternoon' && $time >= '12:00' && $time < '18:00')
+                        || ($preferredPeriod === 'evening' && $time >= '18:00');
+                    $matchesPreference = $urgent || $mode === 'next_available'
                         || ($mode === 'specific' && $isRequestedTime)
                         || ($mode === 'preferred_period' && $date === $preferredDate && $periodMatches);
                     $validation = $preview->validateAppointment($workerUserId, $at, [
@@ -457,7 +460,7 @@ class AppointmentValidator {
         // 5. Lead Time
         $leadHours = defined('BOOKING_MIN_LEAD_HOURS') ? BOOKING_MIN_LEAD_HOURS : 1;
         $minLeadSeconds = $leadHours * 3600;
-        if (!$accepting && $isOnline && $scheduledTs <= ($now + $minLeadSeconds)) {
+        if (!$accepting && $isOnline && $scheduledTs < ($now + $minLeadSeconds)) {
             return ['valid' => false, 'reason' => "Appointments must be scheduled at least {$leadHours} hour(s) in advance."];
         }
         if (!$accepting && !$isOnline && $scheduledTs < strtotime('tomorrow', strtotime($todayStr))) {
@@ -513,7 +516,7 @@ class AppointmentValidator {
         $appointmentEndTs = $scheduledTs + ($durationMinutes * 60);
 
         $shiftStart = substr((string)$scheduleRow['start_time'], 0, 5);
-        $shiftEnd   = substr((string)$scheduleRow['end_time'], 0, 5);
+        $shiftEnd   = min('22:00', substr((string)$scheduleRow['end_time'], 0, 5));
         $slotStart  = date('H:i', $scheduledTs);
         $slotEnd    = date('H:i', $appointmentEndTs);
 

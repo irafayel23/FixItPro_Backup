@@ -210,7 +210,7 @@ include __DIR__ . '/../includes/header.php';
           <td><?= e($oq['service_scope']) ?> <span style="font-size:.75rem;color:var(--text-muted);">(#<?= (int)$oq['booking_id'] ?>)</span></td>
           <td>₱<?= number_format((float)$oq['labor_subtotal'], 2) ?></td>
           <td>₱<?= number_format((float)$oq['materials_subtotal'], 2) ?></td>
-          <td><strong>₱<?= number_format((float)$oq['total_amount'], 2) ?></strong><?php if ($isLowest): ?><div><span class="badge badge-success" style="font-size:.68rem;">Lowest total</span></div><?php endif; ?></td>
+          <td><strong>₱<?= BookingPricing::formatQuoteAmount($oq['total_amount']) ?></strong><?php if ($isLowest): ?><div><span class="badge badge-success" style="font-size:.68rem;">Lowest total</span></div><?php endif; ?></td>
           <td>
             <?php $offerDays=BookingWorkDays::rows($pdo,(int)$oq['booking_id'],(int)$oq['quotation_id']); ?>
             <?= e(date('M j, Y · g:i A', strtotime($oq['proposed_scheduled_at']))) ?>
@@ -362,7 +362,7 @@ include __DIR__ . '/../includes/header.php';
                 <div class="history-receipt-amount">Pending</div>
                 <div class="history-receipt-label">Fixed quotation · <a href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$b['id'] ?>">View details</a></div>
               <?php else: ?>
-                <div class="history-receipt-amount">₱<?= number_format((float)($b['display_total'] ?? 0), 2) ?></div>
+                <div class="history-receipt-amount">₱<?= BookingPricing::formatQuoteAmount(($b['display_total'] ?? 0)) ?></div>
                 <div class="history-receipt-label">Fixed quotation · <a href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$b['id'] ?>">View details</a></div>
               <?php endif; ?>
             <?php elseif ($b['estimated_labor_cost'] !== null): ?>

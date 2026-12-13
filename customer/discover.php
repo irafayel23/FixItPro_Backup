@@ -424,14 +424,16 @@ $preferredStartTimes = AppointmentValidator::preferredStartTimes($pdo);
               <label for="step2SchedulingMode">What works best for you?</label>
               <select class="form-control sr-only" id="step2SchedulingMode" name="scheduling_mode" tabindex="-1" aria-hidden="true">
                 <option value="" selected disabled>Choose a scheduling preference</option>
-                <option value="next_available">Earliest Available (Same-Day / Urgent) — Soonest open slot (as early as 1 hour from now for online workers)</option>
+                <option value="next_available">Earliest available</option>
+                <option value="urgent">Urgent (today only)</option>
                 <option value="preferred_period">Flexible Schedule — Pick a date and preferred time of day</option>
                 <option value="multi_day">Multi-day project</option>
                 <option value="specific">Specific Date &amp; Time — Exact date and 30-minute start time</option>
               </select>
               <div class="guided-schedule-modes" role="radiogroup" aria-label="Scheduling preference">
-                <label><input type="radio" name="visible_scheduling_mode" value="next_available"><strong>Earliest Available (Same-Day / Urgent)</strong><span>Find the soonest open slot — as early as 1 hour from now for online workers.</span></label>
-                <label><input type="radio" name="visible_scheduling_mode" value="preferred_period"><strong>Flexible Schedule</strong><span>Pick a date and preferred time of day (Morning, Afternoon/Evening, or Any time).</span></label>
+                <label><input type="radio" name="visible_scheduling_mode" value="next_available"><strong>Earliest available</strong><span>Find the soonest open slot, including future dates.</span></label>
+                <label><input type="radio" name="visible_scheduling_mode" value="urgent"><strong>Urgent (today only)</strong><span>Online workers with enough time left in their shift. Allow at least one hour.</span></label>
+                <label><input type="radio" name="visible_scheduling_mode" value="preferred_period"><strong>Flexible Schedule</strong><span>Pick a date and preferred time of day (morning, afternoon, evening, or any time).</span></label>
                 <label><input type="radio" name="visible_scheduling_mode" value="specific"><strong>Specific Date &amp; Time</strong><span>Choose an exact date and 30-minute start time.</span></label>
                 <label><input type="radio" name="visible_scheduling_mode" value="multi_day"><strong>Multi-day project</strong><span>Choose 2–7 workdays within one week and set hours for each visit.</span></label>
               </div>
@@ -444,9 +446,10 @@ $preferredStartTimes = AppointmentValidator::preferredStartTimes($pdo);
               <div class="form-group">
                 <label for="step2PreferredPeriod">Preferred time of day</label>
                 <select class="form-control" id="step2PreferredPeriod" name="preferred_period" disabled>
-                  <option value="anytime">Any time (8:00 AM – 10:00 PM)</option>
-                  <option value="morning">Morning (8:00 AM – 12:00 PM)</option>
-                  <option value="afternoon">Afternoon &amp; Evening (12:00 PM – 10:00 PM)</option>
+                  <option value="anytime">Any time</option>
+                  <option value="morning">Morning (before noon)</option>
+                  <option value="afternoon">Afternoon (noon to before 6 PM)</option>
+                  <option value="evening">Evening (6 PM to 10 PM)</option>
                 </select>
               </div>
             </div>

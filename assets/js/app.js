@@ -334,15 +334,15 @@ function getSwalThemeConfig() {
 }
 
 const SwalDark = {
-  fire: (opts = {}) => {
+  fire: ({ isDanger = false, ...opts } = {}) => {
     const theme = getSwalThemeConfig();
     const popupClass = 'sw-popup' + (opts.customClass?.popup ? ' ' + opts.customClass.popup : '');
-    const confirmClass = 'sw-btn-confirm' + (opts.isDanger ? ' sw-btn-danger' : '') + (opts.customClass?.confirmButton ? ' ' + opts.customClass.confirmButton : '');
+    const confirmClass = 'sw-btn-confirm' + (isDanger ? ' sw-btn-danger' : '') + (opts.customClass?.confirmButton ? ' ' + opts.customClass.confirmButton : '');
     const cancelClass = 'sw-btn-cancel' + (opts.customClass?.cancelButton ? ' ' + opts.customClass.cancelButton : '');
     return Swal.fire({
       background: theme.background,
       color: theme.color,
-      confirmButtonColor: opts.isDanger ? '#EF4444' : theme.confirmButtonColor,
+      confirmButtonColor: isDanger ? '#EF4444' : theme.confirmButtonColor,
       cancelButtonColor: theme.cancelButtonColor,
       showClass: {
         popup: 'swal2-modal-scale-in',
@@ -933,7 +933,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const href = el.getAttribute('href');
       const msg = el.dataset.confirm || 'Are you sure?';
-      const isDanger = el.classList.contains('btn-danger') || el.dataset.confirmDanger === 'true';
+      const isDanger = el.classList.contains('btn-danger') || el.dataset.warning === 'true' || el.dataset.confirmDanger === 'true';
 
       const firstConfirm = await SwalDark.fire({
         title: isDanger ? 'Confirm action' : 'Please confirm',
@@ -942,7 +942,6 @@ document.addEventListener('DOMContentLoaded', () => {
         showCancelButton: true,
         confirmButtonText: 'Continue',
         cancelButtonText: 'Cancel',
-        confirmButtonColor: isDanger ? '#EF4444' : '#047857',
         isDanger,
         reverseButtons: true,
       });
@@ -956,8 +955,6 @@ document.addEventListener('DOMContentLoaded', () => {
         showCancelButton: true,
         confirmButtonText: 'Yes, proceed',
         cancelButtonText: 'Go back',
-        confirmButtonColor: isDanger ? '#EF4444' : '#047857',
-        isDanger,
         reverseButtons: true,
       });
 
@@ -1229,8 +1226,6 @@ window.SW = {
       showCancelButton: true,
       confirmButtonText,
       cancelButtonText,
-      confirmButtonColor: '#EF4444',
-      isDanger: true,
       reverseButtons: true,
       preConfirm: (value) => {
         const typed = (value || '').trim();

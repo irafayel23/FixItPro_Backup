@@ -1,10 +1,48 @@
 /* Phase 5 public and authentication composition. Shared brand tokens live in stitch_foundation.css. */
 .landing-page .hero { min-height: auto; padding: clamp(7rem, 9vw, 9rem) 0 clamp(3rem, 5vw, 5rem); }
 .landing-page .hero-bg, .landing-page .hero-orb { display: none; }
-.landing-page .hero-layout { gap: clamp(2rem, 4vw, 4rem); align-items:start; }
+.landing-page .hero-layout { gap: clamp(2rem, 4vw, 4rem); align-items:center; }
 .landing-page .hero-content { max-width: 38rem; }
 .landing-page .hero h1 { font-size: clamp(2.55rem, 4.4vw, 4.25rem); line-height: 1.05; }
-.landing-page .hero-sub { margin-bottom: 1.5rem; }
+.landing-page .hero-sub { margin-bottom: 1.5rem; line-height: 1.55; }
+.landing-page .hero h1 span { color: var(--color-primary-text); }
+.landing-page .service-area {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin-bottom: .85rem;
+  color: var(--text-secondary);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.landing-page .service-area svg { color: var(--color-primary-text); }
+.landing-page .search-bar {
+  gap: .4rem;
+  padding: .4rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.landing-page .search-bar :is(select,button) {
+  min-height: 48px;
+  padding: .75rem 1rem;
+  border-radius: var(--radius-md);
+}
+.landing-page .search-bar select { padding-right: 2rem; font-size: 1rem; }
+.landing-page .search-bar:focus-within { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
+.landing-page .search-hint { margin: .65rem 0; font-size: .85rem; color: var(--text-secondary); }
+.landing-page .service-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.landing-page .service-links a, .auth-entry :is(.auth-switch a, .auth-forgot-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--color-primary-text);
+}
+.landing-page .service-links a:hover { text-decoration: underline; }
+.landing-page .hero-content .stat-item:only-child { grid-column: 1 / -1; }
+.landing-page section[id], .auth-entry :is(input,select,textarea,button) { scroll-margin-top: 5rem; }
 .landing-page .section { padding-block: clamp(3rem, 5vw, 5rem); }
 .landing-page .category-card, .landing-page .worker-explore-card, .landing-page .step-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-card); box-shadow: none; }
 .landing-page .category-card { min-height: 10rem; }
@@ -143,7 +181,7 @@ body .otp-wrapper { min-height: 0; display: grid; align-items: stretch; justify-
   .landing-page .landing-trust-grid { grid-template-columns:1fr; }
   .landing-page .hero-highlights { gap:.5rem .9rem; }
   .landing-page .hero-highlights li { font-size:.8rem; }
-  .landing-page .hero { padding: 5rem 0 1.75rem !important; }
+
   .landing-page .hero h1 { font-size: clamp(2.35rem, 10vw, 3.1rem); }
   .landing-page .hero-content .hero-stats { gap:0; }
   .landing-page .hero-content .stat-item { flex:initial; padding-inline:.55rem; }
@@ -166,13 +204,13 @@ body .otp-wrapper { min-height: 0; display: grid; align-items: stretch; justify-
   .auth-secondary,
   .otp-wrapper { width: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
   .auth-entry .auth-form-inner { width: 100%; max-width: 26rem; margin-inline: auto; }
-  .auth-entry .btn-google { border-radius: var(--radius-md); white-space: nowrap; }
+  .auth-entry .btn-google { border-radius: var(--radius-md); }
   body:has(.auth-entry, .auth-secondary, .otp-wrapper) :is(.auth-entry, .auth-secondary, .otp-wrapper) { margin-top: 64px; }
   .auth-entry .auth-panel-form, .auth-secondary-body, .otp-container { padding: 1.5rem 1rem 2.5rem; }
-  .auth-entry .role-cards-grid { grid-template-columns: 1fr; gap: .65rem; }
+
   .auth-entry .role-select-card { padding: .85rem 1rem; }
   .auth-entry .role-select-card .role-desc { font-size: .8rem; display: block; }
-  .auth-entry .mobile-auth-header { display:none; }
+
   .auth-entry #roleSelectorGrid .role-select-card { min-height:4.5rem; }
   .auth-entry :is(#loginForm, #registerForm) .form-group { margin-bottom:.75rem; }
   .auth-entry .auth-header { margin-bottom:1rem; }
@@ -183,10 +221,29 @@ body .otp-wrapper { min-height: 0; display: grid; align-items: stretch; justify-
   .otp-wrapper .otp-container { padding: 1.5rem 1rem 2.5rem; }
 }
 
-
-/* Mobile scroll reduction & reduced-motion parity */
+/* Keep public content below the fixed navigation at tablet and phone widths. */
+@media (max-width: 1024px) {
+  .landing-page #home.hero { padding: calc(64px + clamp(1.5rem, 5vw, 3rem)) 0 2rem !important; }
+  .landing-page .hero-content { width: 100%; margin-inline: auto; }
+}
 @media (max-width: 768px) {
-  .landing-page .hero { padding: 1.5rem 0 1.25rem !important; }
+  .landing-page .hero-sub { font-size: 1rem; margin-bottom: 1rem; }
+  .landing-page .search-bar { flex-direction: column; }
+  .landing-page .search-bar :is(select,button) { flex: none; width: 100%; border: 0; }
+  .landing-page .service-links { gap: 0 1rem; }
+  .landing-page .service-links a { font-size: .85rem; }
+  .landing-page .category-card { min-width: 0; overflow-wrap: anywhere; }
+  .auth-entry :is(.form-row, .form-group, .auth-panel-form, .auth-form-inner, .identity-slot) { min-width: 0; }
+  .auth-entry .form-row { grid-template-columns: minmax(0,1fr); flex-direction: column; gap: 0; }
+  .auth-entry .form-control { max-width: 100%; font-size: 16px; }
+  .auth-entry :is(.identity-slot, .upload-dropzone, .alert) { overflow-wrap: anywhere; }
+  .auth-entry :is(video,canvas,input[type=file]) { max-width: 100%; }
+  .auth-entry .btn-google { white-space: normal; text-align: center; }
+  .auth-entry .auth-header h1 { font-size: clamp(1.45rem, 6vw, 1.8rem); }
+  .auth-entry #roleSelectorGrid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+  .auth-entry #roleSelectorGrid .role-select-card { padding: .75rem; min-width: 0; gap: .15rem; }
+  .auth-entry #roleSelectorGrid .role-icon-box { width: 2rem; height: 2rem; margin-bottom: .3rem; }
+  .auth-entry #roleSelectorGrid .role-desc { color: var(--text-secondary); line-height: 1.35; }
   .landing-page .worker-card-empty { padding: 1.25rem; }
   .auth-entry .auth-panel-brand .brand-logo,
   .auth-secondary-brand .brand-logo,
@@ -210,10 +267,9 @@ body .otp-wrapper { min-height: 0; display: grid; align-items: stretch; justify-
   .auth-entry:has(#loginForm),
   .auth-entry:has(#registerForm) {
     width: 100% !important;
-    margin: 0 !important;
+    margin: 64px auto 0;
   }
 }
-
 
 /* Impeccable Safe Refinement: Hero & Auth Typography + Focus Polish */
 .landing-page .hero h1 {

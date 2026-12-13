@@ -1,0 +1,23 @@
+name: Approve FixItPro for Azure
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check application and deployment files
+        run: |
+          set -euo pipefail
+          bash -n deploy/azure-sync.sh
+          git ls-files -z '*.php' ':!tests' ':!tools' ':!db' | xargs -0 -n1 -P4 php -l
+          git ls-files -z 'assets/js/*.js' | xargs -0 -n1 -P4 node --check
+          test -f index.php && test -f login.php && test -f register.php
+          test ! -e includes/config.local.php
+          test -z "$(git ls-files -s | grep -E '^(120000|160000)' || true)"

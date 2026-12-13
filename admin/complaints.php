@@ -1136,7 +1136,7 @@ require_once __DIR__ . '/../includes/admin_section_nav.php';
           <td>#<?= (int)$sr['id'] ?></td>
           <td><a href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$sr['booking_id'] ?>">#<?= (int)$sr['booking_id'] ?></a></td>
           <td><?= e($sr['customer_name']) ?> / <?= e($sr['worker_name']) ?></td>
-          <td>₱<?= number_format((float)$sr['agreed_quote_total'], 2) ?> / ₱<?= number_format((float)$sr['proposed_settlement_amount'], 2) ?></td>
+          <td>₱<?= BookingPricing::formatQuoteAmount($sr['agreed_quote_total']) ?> / ₱<?= number_format((float)$sr['proposed_settlement_amount'], 2) ?></td>
           <td><?= e($sr['status']) ?> (<?= e($sr['settlement_type']) ?>)</td>
           <td style="max-width:240px;font-size:.85rem;">
             <div><?= e($sr['adjustment_notes']) ?></div>

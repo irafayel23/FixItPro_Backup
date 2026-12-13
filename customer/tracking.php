@@ -170,7 +170,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
     <input type="hidden" name="request_id" value="<?= (int)$manualArrivalRequest['id'] ?>">
     <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
     <input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$bookingId ?>">
-    <button type="submit" class="btn <?= $action === 'approve_manual_arrival' ? 'btn-primary' : 'btn-ghost' ?>" data-confirm="<?= $action === 'approve_manual_arrival' ? 'Confirm the worker is physically at your service address?' : 'Decline this request? The worker will be notified.' ?>"><?= e($label) ?></button>
+    <button type="submit" class="btn <?= $action === 'approve_manual_arrival' ? 'btn-secondary' : 'btn-ghost' ?>" data-confirm="<?= $action === 'approve_manual_arrival' ? 'Confirm the worker is physically at your service address?' : 'Decline this request? The worker will be notified.' ?>"><?= e($label) ?></button>
   </form>
   <?php endforeach; ?>
 </div>
@@ -194,7 +194,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
         <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
         <input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$booking['id'] ?>">
         <label>Emergency / safety reason (min 10 chars)<textarea class="form-control" name="reason" required minlength="10" maxlength="1000" rows="3"></textarea></label>
-        <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
       </form>
     </details>
   </div>
@@ -234,7 +234,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
         <?php if ($specificTravelAuth['worker_arrival_method'] === 'manual'): ?>
           <p style="margin:0;">Worker requested manual confirmation: <?= e((string)$specificTravelAuth['worker_arrival_reason']) ?>. GPS issue: <?= e((string)$specificTravelAuth['worker_gps_failure']) ?>.</p>
         <?php endif; ?>
-        <button type="submit" class="btn btn-primary btn-sm">Independently confirm physical arrival</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Independently confirm physical arrival</button>
       </form>
     <?php else: ?>
       <p role="status">Your arrival confirmation is recorded. Waiting for the worker's independent confirmation.</p>
@@ -336,7 +336,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
       <input type="hidden" name="action" value="emergency_withdraw"><input type="hidden" name="id" value="<?= (int)$bookingId ?>">
       <input type="hidden" name="csrf_token" value="<?= csrf() ?>"><input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$bookingId ?>">
       <label>Unsafe condition / emergency reason<textarea class="form-control" name="reason" minlength="10" maxlength="1000" required></textarea></label>
-      <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+      <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
     </form>
   </details>
   <a class="btn btn-secondary btn-sm" href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$bookingId ?>">View accepted quotation</a>
@@ -397,7 +397,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
             <span>I confirm that the authorized adult recipient (<strong><?= e($booking['recipient_name']) ?></strong>) is ready at the service location.</span>
           </label>
         <?php endif; ?>
-        <button type="submit" class="btn btn-primary">Confirm Worker Readiness for Departure</button>
+        <button type="submit" class="btn btn-secondary">Confirm Worker Readiness for Departure</button>
       </form>
       <details class="specific-action-details" style="margin-bottom:1rem;">
         <summary class="btn btn-ghost btn-sm">Withdraw / Not Ready Yet</summary>
@@ -444,7 +444,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
         <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
         <input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$booking['id'] ?>">
         <label>Cancellation reason<textarea class="form-control" name="reason" required minlength="5" maxlength="1000" rows="3"></textarea></label>
-        <button type="submit" class="btn btn-danger btn-sm">Confirm Pre-Departure Cancel</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Confirm Pre-Departure Cancel</button>
       </form>
     </details>
   <?php elseif (($booking['status'] ?? '') === 'arrived' && $specificTravelAuth && SpecificQuoteTravelService::safetySchemaReady($pdo)): ?>
@@ -478,7 +478,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
         <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
         <input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$booking['id'] ?>">
         <label>Unsafe condition / emergency reason (min 10 chars)<textarea class="form-control" name="reason" required minlength="10" maxlength="1000" rows="3"></textarea></label>
-        <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
       </form>
     </details>
   <?php elseif (($booking['status'] ?? '') === 'in_progress'): ?>
@@ -538,7 +538,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
           <?php if (!empty($booking['recipient_name'])): ?>
             <label><input type="checkbox" name="recipient_checked" value="1" required> I consulted with the authorized recipient (<strong><?= e($booking['recipient_name']) ?></strong>) regarding the completed work.</label>
           <?php endif; ?>
-          <button type="submit" class="btn btn-primary btn-sm">Confirm Itemized Job Completion</button>
+          <button type="submit" class="btn btn-secondary btn-sm">Confirm Itemized Job Completion</button>
         </form>
         <details class="specific-action-details" style="margin-bottom:1rem;">
           <summary class="btn btn-outline-danger btn-sm">Dispute Completion / Report Defective Work</summary>
@@ -569,7 +569,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
         <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
         <input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$booking['id'] ?>">
         <label>Emergency / safety reason (min 10 chars)<textarea class="form-control" name="reason" required minlength="10" maxlength="1000" rows="3"></textarea></label>
-        <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+        <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
       </form>
     </details>
   <?php elseif (($booking['status'] ?? '') === 'completed'): ?>
@@ -684,7 +684,7 @@ if (!empty($booking['accepted_quotation_id'])) showWorkDays(BookingWorkDays::row
               <input type="hidden" name="action" value="confirm_payment"><input type="hidden" name="booking_id" value="<?= (int)$booking['id'] ?>">
               <input type="hidden" name="expected_version" value="<?= (int)$custPayment['version'] ?>"><input type="hidden" name="expected_amount" value="<?= e((string)$custPayment['reported_amount']) ?>">
               <input type="hidden" name="csrf_token" value="<?= csrf() ?>"><input type="hidden" name="redirect_to" value="/customer/tracking.php?id=<?= (int)$booking['id'] ?>">
-              <button type="submit" class="btn btn-primary btn-sm">Confirm Worker Received ₱<?= number_format((float)$custPayment['reported_amount'], 2) ?></button>
+              <button type="submit" class="btn btn-secondary btn-sm">Confirm Worker Received ₱<?= number_format((float)$custPayment['reported_amount'], 2) ?></button>
             </form>
           <?php elseif ($custPayment && ($custPayment['status'] ?? '') === 'confirmed'): ?>
             <div role="status">Cash payment mutually acknowledged: ₱<?= number_format((float)$custPayment['confirmed_amount'], 2) ?>.</div>

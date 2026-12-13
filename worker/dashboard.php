@@ -552,7 +552,7 @@ $renderWorkerSettlementPanel = static function (array $job) use ($pdo): void {
       <?php if ($activeJob): ?><small id="selectedJobIdentity">Booking #<?= (int)$activeJob['id'] ?> · <?= $activeSessions && (int)$activeSessions[0]['id'] === (int)$activeJob['id'] ? 'Active job' : 'Selected appointment' ?></small><?php endif; ?>
       <div style="font-size:0.875rem;color:var(--text-secondary);display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:0.35rem;">
         <span id="activeJobScheduledAt"><?= $activeJob ? date('D, M j · g:i A', strtotime($activeJob['scheduled_at'])) : '' ?></span>
-        <span id="activeJobEstimate"><?php if ($activeJob && $activeJobIsSpecificQuote): ?>Agreed quotation: ₱<?= number_format((float)($activeJob['display_total'] ?? 0), 2) ?><?= !empty($activeJob['estimated_duration_minutes']) ? ' · ' . (int)$activeJob['estimated_duration_minutes'] . ' min' : '' ?><?php elseif ($activeJob && $activeJob['estimated_duration_hours'] !== null): ?>Estimated work: <?= (int)$activeJob['estimated_duration_hours'] ?> hours · Est. ₱<?= number_format((float)$activeJob['estimated_labor_cost'], 2) ?><?php endif; ?></span>
+        <span id="activeJobEstimate"><?php if ($activeJob && $activeJobIsSpecificQuote): ?>Agreed quotation: ₱<?= BookingPricing::formatQuoteAmount(($activeJob['display_total'] ?? 0)) ?><?= !empty($activeJob['estimated_duration_minutes']) ? ' · ' . (int)$activeJob['estimated_duration_minutes'] . ' min' : '' ?><?php elseif ($activeJob && $activeJob['estimated_duration_hours'] !== null): ?>Estimated work: <?= (int)$activeJob['estimated_duration_hours'] ?> hours · Est. ₱<?= number_format((float)$activeJob['estimated_labor_cost'], 2) ?><?php endif; ?></span>
         <a href="<?= $activeJob && !empty($activeJob['customer_phone']) ? 'tel:' . e((string)$activeJob['customer_phone']) : '#' ?>" id="activeJobPhoneLink" style="<?= $activeJob && !empty($activeJob['customer_phone']) ? '' : 'display:none;' ?>;color:var(--color-primary);font-weight:600;text-decoration:none;font-variant-numeric:tabular-nums;" title="Call <?= $activeJob && !empty($activeJob['customer_phone']) ? e((string)$activeJob['customer_phone']) : '' ?>">
           <span id="activeJobPhoneText"><?= $activeJob && !empty($activeJob['customer_phone']) ? e((string)$activeJob['customer_phone']) : '' ?></span>
         </a>
@@ -892,7 +892,7 @@ $renderWorkerSettlementPanel = static function (array $job) use ($pdo): void {
             <input type="hidden" name="action" value="emergency_withdraw"><input type="hidden" name="id" value="<?= (int)$activeJob['id'] ?>">
             <input type="hidden" name="csrf_token" value="<?= csrf() ?>"><input type="hidden" name="redirect_to" value="/worker/dashboard.php?booking_id=<?= (int)$activeJob['id'] ?>">
             <label>Emergency / safety reason<textarea class="form-control" name="reason" minlength="10" maxlength="1000" required></textarea></label>
-            <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+            <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
           </form>
         </details>
       <?php elseif (($activeJob['status'] ?? '') === 'in_progress'): ?>
@@ -983,7 +983,7 @@ if (!empty($activeJob['accepted_quotation_id'])) showWorkDays(BookingWorkDays::r
             <input type="hidden" name="action" value="emergency_withdraw"><input type="hidden" name="id" value="<?= (int)$activeJob['id'] ?>">
             <input type="hidden" name="csrf_token" value="<?= csrf() ?>"><input type="hidden" name="redirect_to" value="/worker/dashboard.php?booking_id=<?= (int)$activeJob['id'] ?>">
             <label>Emergency / safety reason<textarea class="form-control" name="reason" minlength="10" maxlength="1000" required></textarea></label>
-            <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+            <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
           </form>
         </details>
       <?php endif; ?>
@@ -1052,7 +1052,7 @@ if (!empty($activeJob['accepted_quotation_id'])) showWorkDays(BookingWorkDays::r
                   <input type="hidden" name="action" value="confirm_worker_arrival"><input type="hidden" name="arrival_method" value="gps">
                   <input type="hidden" name="id" value="<?= (int)$activeJob['id'] ?>"><input type="hidden" name="csrf_token" value="<?= csrf() ?>">
                   <input type="hidden" name="redirect_to" value="/worker/dashboard.php?booking_id=<?= (int)$activeJob['id'] ?>">
-                  <button type="submit" class="btn btn-primary btn-sm"><?= empty($activeTravelAuth['customer_arrival_confirmed_at']) ? 'Confirm arrival with recent GPS' : 'Confirm Arrival' ?></button>
+                  <button type="submit" class="btn btn-secondary btn-sm"><?= empty($activeTravelAuth['customer_arrival_confirmed_at']) ? 'Confirm arrival with recent GPS' : 'Confirm Arrival' ?></button>
                 </form>
                 <div id="workerGpsArrivalFeedback" class="alert alert-danger" role="alert" hidden style="margin:0 0 .5rem;"></div>
                 <?php if (empty($activeTravelAuth['customer_arrival_confirmed_at'])): ?>
@@ -1090,7 +1090,7 @@ if (!empty($activeJob['accepted_quotation_id'])) showWorkDays(BookingWorkDays::r
                 <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
                 <input type="hidden" name="redirect_to" value="/worker/dashboard.php?booking_id=<?= (int)$activeJob['id'] ?>">
                 <label>Emergency / safety reason (min 10 chars)<textarea class="form-control" name="reason" required minlength="10" maxlength="1000" rows="3"></textarea></label>
-                <button type="submit" class="btn btn-danger btn-sm">Confirm Emergency Withdrawal</button>
+                <button type="submit" class="btn btn-secondary btn-sm">Confirm Emergency Withdrawal</button>
               </form>
             </details>
           <?php else: ?>
@@ -1159,7 +1159,7 @@ if (!empty($activeJob['accepted_quotation_id'])) showWorkDays(BookingWorkDays::r
                 <input type="hidden" name="csrf_token" value="<?= csrf() ?>">
                 <input type="hidden" name="redirect_to" value="/worker/dashboard.php?booking_id=<?= (int)$activeJob['id'] ?>">
                 <label>Cancellation reason<textarea class="form-control" name="reason" required minlength="5" maxlength="1000" rows="3"></textarea></label>
-                <button type="submit" class="btn btn-danger btn-sm">Confirm Pre-Departure Cancel</button>
+                <button type="submit" class="btn btn-secondary btn-sm">Confirm Pre-Departure Cancel</button>
               </form>
             </details>
           <?php endif; ?>
@@ -1970,7 +1970,7 @@ async function declineBooking(id, csrf, customerName) {
         },
         showCancelButton: true,
         confirmButtonText: 'Decline Job',
-        confirmButtonColor: '#EF4444',
+        isDanger: true,
         preConfirm: (text) => {
             if (!text || !text.trim()) {
                 Swal.showValidationMessage('A reason is required to decline a booking');
@@ -1999,7 +1999,7 @@ async function cancelAcceptedBooking(id, csrf) {
         inputAttributes: { 'aria-label': 'Reason for cancellation' },
         showCancelButton: true,
         confirmButtonText: 'Cancel Booking',
-        confirmButtonColor: '#EF4444',
+        isDanger: true,
         preConfirm: (value) => {
             if (!value || !value.trim()) {
                 Swal.showValidationMessage('A reason is required to cancel this booking');

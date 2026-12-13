@@ -264,7 +264,7 @@ $settlements = $settlementQuery->fetchAll(PDO::FETCH_ASSOC);
           <td><strong>#<?= (int)$settlement['id'] ?></strong></td>
           <td><a href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$settlement['booking_id'] ?>">Booking #<?= (int)$settlement['booking_id'] ?></a></td>
           <td><?= e($settlement['customer_name']) ?> / <?= e($settlement['worker_name']) ?></td>
-          <td>₱<?= number_format((float)$settlement['agreed_quote_total'], 2) ?> / ₱<?= number_format((float)$settlement['proposed_settlement_amount'], 2) ?></td>
+          <td>₱<?= BookingPricing::formatQuoteAmount($settlement['agreed_quote_total']) ?> / ₱<?= number_format((float)$settlement['proposed_settlement_amount'], 2) ?></td>
           <td><span class="badge <?= ($settlement['status'] === 'disputed') ? 'badge-warning' : 'badge-neutral' ?>"><?= e(ucwords(str_replace('_',' ',(string)$settlement['status']))) ?></span>
             <?php if (!empty($settlement['dispute_reason'])): ?><div class="admin-case-detail"><strong>Dispute:</strong> <?= e($settlement['dispute_reason']) ?></div><?php endif; ?>
             <?php if (!empty($settlement['adjustment_notes'])): ?><div class="admin-case-detail"><?= e($settlement['adjustment_notes']) ?></div><?php endif; ?>

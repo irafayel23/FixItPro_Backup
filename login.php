@@ -46,14 +46,6 @@ $pageTitle = 'Log In';
 include __DIR__ . '/includes/header.php';
 ?>
 
-<style>
-/* Page-specific adjustments for login; core auth layout is in enhancements.css */
-
-
-@media(max-width:768px){
-  .auth-form-inner { border:none; box-shadow:none; padding:1rem 0.25rem; background:transparent; }
-}
-</style>
 
 <main class="auth-split auth-entry" id="main-content" tabindex="-1">
   <!-- ── Brand Panel ── -->
@@ -61,8 +53,8 @@ include __DIR__ . '/includes/header.php';
     <a href="<?= BASE_URL ?>/" style="display:inline-block">
       <img src="<?= BASE_URL ?>/assets/uploads/FixitProLogo-removebg-preview.png" alt="FixItPro" class="brand-logo">
     </a>
-    <h2>Your trusted home<br>service platform.</h2>
-    <p class="brand-sub">Sign in and get things done — fast, safe, and reliable.</p>
+    <h2>Home services<br>in Bacolod City</h2>
+    <p class="brand-sub">Manage bookings, messages and job updates in one place.</p>
     <div class="auth-feature">
       <div class="auth-feature-icon"><?= svgIcon('checkmark', 18) ?></div>
       <span class="auth-feature-text">Verified skilled workers near you</span>
@@ -86,7 +78,7 @@ include __DIR__ . '/includes/header.php';
     <div class="auth-form-inner">
       <div class="auth-header">
         <h1>Welcome back</h1>
-        <p>Sign in to your FixItPro account</p>
+        <p>Use the email linked to your FixItPro account.</p>
       </div>
 
       <?php include __DIR__ . '/includes/booking_intent_notice.php'; ?>
@@ -132,6 +124,7 @@ include __DIR__ . '/includes/header.php';
         <button type="submit" class="btn btn-primary btn-full btn-lg" id="loginBtn" data-loading-text="Signing in...">Sign In</button>
       </form>
 
+      <?php if (GOOGLE_OAUTH_ENABLED): ?>
       <div class="auth-divider">
         <hr style="flex:1;border:none;border-top:1px solid var(--border)">
         <span style="padding:0 1rem;color:var(--text-muted);font-size:.875rem">OR</span>
@@ -143,6 +136,7 @@ include __DIR__ . '/includes/header.php';
         Sign in with Google
       </a>
 
+      <?php endif; ?>
       <p class="text-center auth-switch">
         Don't have an account? <a href="<?= BASE_URL ?>/register.php" style="font-weight:600">Create one →</a>
       </p>

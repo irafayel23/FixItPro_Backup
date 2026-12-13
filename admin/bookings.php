@@ -6,6 +6,8 @@ require_once __DIR__ . '/../includes/booking_cancellation_view.php';
 require_once __DIR__ . '/../includes/payment_acknowledgment_view.php';
 require_once __DIR__ . '/../includes/classes/AppointmentValidator.php';
 require_once __DIR__ . '/../includes/classes/SpecificQuoteTravelService.php';
+require_once __DIR__ . '/../includes/classes/SpecificQuoteReviewService.php';
+require_once __DIR__ . '/../includes/work_day_view.php';
 requireLogin(ROLE_ADMIN);
 $pdo = getDB();
 $cancellationInstalled = BookingCancellation::installed($pdo);
@@ -155,9 +157,28 @@ $formatPolicyReceipt = static function (?string $value): string {
 };
 
 $bookingHistoryById = [];
+$projectDays = [];
+$publishedReviews = [];
 if ($bookings) {
     $bookingIds = array_map(static fn($row) => (int)$row['id'], $bookings);
     $marks = implode(',', array_fill(0, count($bookingIds), '?'));
+    if (BookingWorkDays::ready($pdo)) {
+        $daysQuery = $pdo->prepare("SELECT d.* FROM booking_work_days d
+            JOIN bookings b ON b.id=d.booking_id AND d.quotation_id <=> b.accepted_quotation_id
+            WHERE d.booking_id IN ($marks) ORDER BY d.scheduled_at");
+        $daysQuery->execute($bookingIds);
+        foreach ($daysQuery as $day) {
+            $projectDays[$day['booking_id']][] = $day;
+        }
+    }
+    if (SpecificQuoteReviewService::schemaReady($pdo)) {
+        $reviewQuery = $pdo->prepare("SELECT booking_id, reviewer_role, rating, comment FROM reviews
+            WHERE booking_id IN ($marks) AND is_published=1 AND is_hidden=0 ORDER BY reviewer_role");
+        $reviewQuery->execute($bookingIds);
+        foreach ($reviewQuery as $review) {
+            $publishedReviews[$review['booking_id']][] = $review;
+        }
+    }
     $historyStmt = $pdo->prepare("SELECT booking_id, from_status, to_status, actor_role, reason, created_at
         FROM booking_status_history WHERE booking_id IN ($marks) ORDER BY id ASC");
     $historyStmt->execute($bookingIds);
@@ -303,7 +324,7 @@ include __DIR__ . '/../includes/header.php';
         </div><div class="payment-money">
           <?php if (($b['booking_model'] ?? 'legacy_hourly') === 'specific_quote'): ?>
             <?php if ((float)($b['display_total'] ?? 0) > 0): ?>
-              <?= $b['accepted_quotation_id'] !== null ? 'Agreed ' : 'Quoted ' ?>₱<?= number_format((float)$b['display_total'], 2) ?>
+              <?= $b['accepted_quotation_id'] !== null ? 'Agreed ' : 'Quoted ' ?>₱<?= BookingPricing::formatQuoteAmount($b['display_total']) ?>
             <?php else: ?>
               —
             <?php endif; ?>
@@ -368,7 +389,20 @@ include __DIR__ . '/../includes/header.php';
             <dl>
               <dt>Booking</dt><dd>#<?= (int)$b['id'] ?> · <?= e(ucwords(str_replace('_',' ',(string)$b['status']))) ?></dd>
               <dt>Address</dt><dd><?= e((string)($b['address'] ?? 'Not recorded')) ?></dd>
+              <dt>Services</dt><dd><?= e((string)$b['service']) ?></dd>
+              <?php if (!empty($projectDays[$b['id']])): ?>
+              <dt>Project visits</dt>
+              <dd><?php showWorkDays($projectDays[$b['id']], $b['accepted_quotation_id'] ? 'Agreed schedule' : 'Requested schedule', in_array($b['status'], ['cancelled','ended_early'], true)); ?></dd>
+              <?php else: ?>
               <dt>Scheduled</dt><dd><?= e(date('M j, Y g:i A', strtotime((string)$b['scheduled_at']))) ?></dd>
+              <?php endif; ?>
+              <?php if (!empty($b['completion_status'])): ?>
+              <dt>Work confirmation</dt><dd><?= e(ucfirst(str_replace('_', ' ', $b['completion_status']))) ?></dd>
+              <?php endif; ?>
+              <?php foreach ($publishedReviews[$b['id']] ?? [] as $evaluation): ?>
+              <dt><?= e(ucfirst($evaluation['reviewer_role'])) ?> evaluation</dt>
+              <dd><?= (int)$evaluation['rating'] ?>/5 <?= e((string)$evaluation['comment']) ?></dd>
+              <?php endforeach; ?>
               <?php if ($b['status'] === 'reschedule_requested' && !empty($b['proposed_time'])): ?>
               <?php $proposalInitiator = (string)($b['reschedule_requested_by'] ?? 'worker'); ?>
               <dt>Replacement appointment</dt>
@@ -377,7 +411,11 @@ include __DIR__ . '/../includes/header.php';
               <?php if (!empty($schedulePreferencesByBooking[(int)$b['id']])): $schedulePreference = $schedulePreferencesByBooking[(int)$b['id']]; ?>
               <dt>Customer schedule preference</dt>
               <dd>
-                <?php if ($schedulePreference['scheduling_mode'] === 'specific'): ?>
+                <?php if (!empty($projectDays[$b['id']])): ?>
+                  Multi-day project
+                <?php elseif ($schedulePreference['scheduling_mode'] === 'urgent'): ?>
+                  Urgent (same day)
+                <?php elseif ($schedulePreference['scheduling_mode'] === 'specific'): ?>
                   Specific: <?= e((string)($schedulePreference['requested_at'] ?? 'Not recorded')) ?>
                 <?php elseif ($schedulePreference['scheduling_mode'] === 'preferred_period'): ?>
                   Preferred: <?= e((string)($schedulePreference['preferred_date'] ?? 'Not set')) ?> · <?= e(ucfirst((string)($schedulePreference['preferred_period'] ?? 'anytime'))) ?>

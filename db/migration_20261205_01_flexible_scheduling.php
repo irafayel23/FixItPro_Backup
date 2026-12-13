@@ -21,9 +21,9 @@ SQL,
         'booking_scheduling_preferences' => <<<'SQL'
 CREATE TABLE IF NOT EXISTS booking_scheduling_preferences (
   booking_id INT NOT NULL,
-  scheduling_mode ENUM('specific','preferred_period','next_available') NOT NULL,
+  scheduling_mode ENUM('specific','preferred_period','next_available','urgent') NOT NULL,
   preferred_date DATE NULL,
-  preferred_period ENUM('morning','afternoon','anytime') NULL,
+  preferred_period ENUM('morning','afternoon','anytime','evening') NULL,
   requested_at DATETIME NULL,
   selected_suggestion_at DATETIME NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -100,9 +100,9 @@ function flexibleSchedulingSchemaMatches(PDO $pdo): bool {
         ])
         && flexibleSchedulingColumnsMatch($pdo, 'booking_scheduling_preferences', [
             'booking_id' => ['int(11)', 'NO', ''],
-            'scheduling_mode' => ["enum('specific','preferred_period','next_available')", 'NO', ''],
+            'scheduling_mode' => ["enum('specific','preferred_period','next_available','urgent')", 'NO', ''],
             'preferred_date' => ['date', 'YES', ''],
-            'preferred_period' => ["enum('morning','afternoon','anytime')", 'YES', ''],
+            'preferred_period' => ["enum('morning','afternoon','anytime','evening')", 'YES', ''],
             'requested_at' => ['datetime', 'YES', ''],
             'selected_suggestion_at' => ['datetime', 'NO', ''],
             'created_at' => ['timestamp', 'NO', ''],

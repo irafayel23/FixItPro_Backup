@@ -142,8 +142,8 @@ if (!customElements.get('work-days')) {
                 if (!check.checked) continue;
                 const minutes = Number(hours.value)*60;
                 if (!time.value || !time.validity.valid || !minutes || !hours.validity.valid ||
-                    time.valueAsNumber + minutes*60000 >= 86400000) {
-                    error = 'Choose valid half-hour start times and up to 8 hours within each day.';
+                    time.valueAsNumber + minutes*60000 > 22*3600000) {
+                    error = 'Choose valid half-hour start times and up to 8 hours ending by 10 PM.';
                 }
                 days.push({scheduled_at:date+' '+time.value.slice(0,5)+':00',duration_minutes:minutes});
                 total += minutes;

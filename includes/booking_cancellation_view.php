@@ -232,7 +232,7 @@ function renderAdminCancelBookingDialog(array $booking, string $buttonLabel, str
           </label>
           <footer class="booking-cancellation-form-actions booking-cancellation-dialog-footer">
             <button type="button" class="btn btn-outline btn-sm booking-cancellation-dismiss" data-cancellation-dialog-close>Keep booking</button>
-            <button type="submit" class="btn btn-danger btn-sm booking-cancellation-submit" data-confirm="Cancel Booking #<?= $bookingId ?> and notify both participants?">Confirm cancellation</button>
+            <button type="submit" class="btn btn-secondary btn-sm booking-cancellation-submit" data-warning="true" data-confirm="Cancel Booking #<?= $bookingId ?> and notify both participants?">Confirm cancellation</button>
           </footer>
         </form>
       </div>

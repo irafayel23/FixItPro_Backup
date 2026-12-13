@@ -18,16 +18,31 @@ try {
     $worker=(int)$db->query("SELECT id FROM users WHERE email='sofia@example.com'")->fetchColumn();
     $db->exec("UPDATE users SET default_barangay='Barangay 1',default_lat=10.6765,default_lng=122.9509,address='123 Lacson Street',phone='09171234567' WHERE id=$customer");
     saveCustomerDeclarations($db,$customer,['adult_declared'=>'1','terms_accepted'=>'1','safety_accepted'=>'1']);
+    $db->exec("INSERT INTO worker_specific_services
+        (worker_id,service_id,starting_price,starting_price_unit,approval_status,evidence_summary,reviewed_by,reviewed_at,is_active)
+        SELECT worker_id,10,(SELECT reference_price_lower FROM service_catalog WHERE id=10),'Visit','approved','Synthetic local demo',reviewed_by,NOW(),1
+        FROM worker_specific_services WHERE worker_id=3 AND service_id=9");
+    $db->exec("INSERT INTO worker_specific_service_credentials
+        (worker_id,service_id,certification_id,evidence_role,review_status,reviewed_by,review_notes,reviewed_at,credential_fingerprint)
+        SELECT worker_id,10,certification_id,evidence_role,review_status,reviewed_by,review_notes,reviewed_at,credential_fingerprint
+        FROM worker_specific_service_credentials WHERE worker_id=3 AND service_id=9");
+    foreach ([9,10] as $serviceId) {
+        $eligibility=(new WorkerSpecificServiceManagement($db))->eligibility(3,$serviceId,true,null,true);
+        if (!$eligibility['eligible']) throw new RuntimeException("Service $serviceId: ".$eligibility['reason']);
+    }
     $asCustomer=fn()=>$_SESSION=['user_id'=>$customer,'user_role'=>'customer'];
     $asWorker=fn()=>$_SESSION=['user_id'=>$worker,'user_role'=>'worker'];
     $svc=new QuotationRequestService($db);
     $asCustomer();
     $day=fn($n)=>['scheduled_at'=>date('Y-m-d 09:00:00',strtotime("next Monday +1 week +$n days")),'duration_minutes'=>120];
     $days=json_encode([$day(0),$day(2)]);
-    $bid=$svc->create($policy+['services'=>'9','worker_id'=>(string)$worker,'description'=>'Please clean household surfaces throughout the house','barangay'=>'Barangay 1','street'=>'Synthetic Lacson Street','house_or_landmark'=>'Near synthetic public landmark','lat'=>'10.6765','lng'=>'122.9509','pin_confirmed'=>'1','request_key'=>bin2hex(random_bytes(16)),'work_days'=>$days]);
+    $bid=$svc->create($policy+['services'=>'9,10','worker_id'=>(string)$worker,'description'=>'Please clean household surfaces throughout the house','barangay'=>'Barangay 1','street'=>'Synthetic Lacson Street','house_or_landmark'=>'Near synthetic public landmark','lat'=>'10.6765','lng'=>'122.9509','pin_confirmed'=>'1','request_key'=>bin2hex(random_bytes(16)),'work_days'=>$days]);
     echo "request $bid\n";
     $asWorker();
-    $offer=$policy+['work_days'=>json_encode([$day(0),$day(3)]),'labor'=>[9=>['method'=>'fixed','amount'=>'900.00','scope_note'=>'Clean household surfaces throughout the house']]];
+    $deepPrice=$db->query("SELECT reference_price_lower FROM service_catalog WHERE id=10")->fetchColumn();
+    $total=number_format(900+(float)$deepPrice,2,'.','');
+    $offer=$policy+['work_days'=>json_encode([$day(0),$day(3)]),'labor'=>[9=>['method'=>'fixed','amount'=>'900.00','scope_note'=>'Clean household surfaces throughout the house'],
+        10=>['method'=>'fixed','amount'=>$deepPrice,'scope_note'=>'Deep clean the kitchen and bathroom']]];
     $qid=$svc->offer($bid,$offer);
     echo "offer $qid\n";
     $asCustomer();
@@ -45,7 +60,7 @@ try {
     echo "accepted\n";
     $asWorker();
     $offer['work_days']=json_encode([$day(0),$day(4)]);
-    $revision=$svc->reviseOffer($bid,$offer+['services'=>'9','revision_note'=>'Move the last visit to Friday.']);
+    $revision=$svc->reviseOffer($bid,$offer+['services'=>'9,10','revision_note'=>'Move the last visit to Friday.']);
     $asCustomer();
     $svc->accept($bid,$revision);
     $qid=$revision;
@@ -99,7 +114,7 @@ try {
     file_put_contents($file,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
     try {
         $report=$travel->submitCompletionReport(
-        $bid,[9=>['status'=>'completed']],
+        $bid,[9=>['status'=>'completed'],10=>['status'=>'completed']],
         'All work done',
         ['name'=>'proof.png','tmp_name'=>$file,'error'=>0,'size'=>filesize($file),'type'=>'image/png'],true);
     } finally {
@@ -110,12 +125,21 @@ try {
         echo $travel->confirmCompletion($bid,true);
         $pay=new PaymentAcknowledgmentService($db);
         $asWorker();
-        $p=$pay->recordCash($bid,$worker,'900.00','');
+        $p=$pay->recordCash($bid,$worker,$total,'');
         $asCustomer();
-        $ack=$pay->confirmPayment($bid,$customer,$p['version'],'900.00');
+        $ack=$pay->confirmPayment($bid,$customer,$p['version'],$total);
         if ($ack['status']!=='confirmed' || count(array_filter(array_column(BookingWorkDays::rows($db,$bid,$qid),'completed_at')))!==2)
         throw new RuntimeException('Project completion or payment failed');
         echo " and payment confirmed\n";
+        require_once 'includes/classes/SpecificQuoteReviewService.php';
+        $reviews=new SpecificQuoteReviewService($db);
+        $first=$reviews->submitOrEditReview($bid,5,'Both visits completed.');
+        if ($first['is_published']) throw new RuntimeException('Review published before both evaluations');
+        $asWorker();
+        $reviews->submitOrEditReview($bid,5,'Customer ready on both days.');
+        if ($db->query("SELECT COUNT(*) FROM reviews WHERE booking_id=$bid AND is_published=1")->fetchColumn()!=2)
+            throw new RuntimeException('Project evaluations were not published together');
+        echo "Both project evaluations published\n";
     } finally {
         $path=$report['worker_completion_evidence'];
         if(preg_match('~^assets/uploads/proofs/[a-f0-9]{32}\.png$~D',$path))unlink($path);

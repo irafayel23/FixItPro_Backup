@@ -159,7 +159,7 @@ include __DIR__ . '/../includes/header.php';
   <div class="home-action-top"><span class="home-action-eyebrow">Needs your review</span><span class="badge badge-warning">Quotation pending</span></div>
   <div class="home-quote-main"><div><h2 id="home-next-action">Review your quotation</h2><p><?= e($pendingQuote['worker_name']) ?> · Booking #<?= (int)$pendingQuote['id'] ?></p></div>
     <div class="home-quote-actions"><a class="btn btn-ghost" href="<?= BASE_URL ?>/chat.php?booking_id=<?= (int)$pendingQuote['id'] ?>">Message</a><a class="btn btn-primary" href="<?= BASE_URL ?>/quotation_requests.php?id=<?= (int)$pendingQuote['id'] ?>">Review quote</a></div></div>
-  <p class="home-quote-note">Your worker sent an itemized quotation of <strong>₱<?= number_format((float)$pendingQuote['total_amount'], 2) ?></strong>. Review and accept it to confirm the visit.</p>
+  <p class="home-quote-note">Your worker sent an itemized quotation of <strong>₱<?= BookingPricing::formatQuoteAmount($pendingQuote['total_amount']) ?></strong>. Review and accept it to confirm the visit.</p>
 </section>
 <?php endif; ?>
 <?php if ($pendingActions): ?>
@@ -198,7 +198,7 @@ include __DIR__ . '/../includes/header.php';
         </p>
         <?php if (($activeBooking['booking_model'] ?? 'legacy_hourly') === 'specific_quote'): ?>
         <p style="font-size:0.825rem;margin:0.25rem 0 0;color:var(--text-muted);">
-          Agreed quotation: ₱<?= number_format((float)($activeBooking['display_total'] ?? 0), 2) ?><?= !empty($activeBooking['estimated_duration_minutes']) ? ' · ' . (int)$activeBooking['estimated_duration_minutes'] . ' min' : '' ?>
+          Agreed quotation: ₱<?= BookingPricing::formatQuoteAmount(($activeBooking['display_total'] ?? 0)) ?><?= !empty($activeBooking['estimated_duration_minutes']) ? ' · ' . (int)$activeBooking['estimated_duration_minutes'] . ' min' : '' ?>
         </p>
         <?php endif; ?>
       </div>

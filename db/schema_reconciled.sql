@@ -705,9 +705,9 @@ DROP TABLE IF EXISTS `booking_scheduling_preferences`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `booking_scheduling_preferences` (
   `booking_id` int(11) NOT NULL,
-  `scheduling_mode` enum('specific','preferred_period','next_available') NOT NULL,
+  `scheduling_mode` enum('specific','preferred_period','next_available','urgent') NOT NULL,
   `preferred_date` date DEFAULT NULL,
-  `preferred_period` enum('morning','afternoon','anytime') DEFAULT NULL,
+  `preferred_period` enum('morning','afternoon','anytime','evening') DEFAULT NULL,
   `requested_at` datetime DEFAULT NULL,
   `selected_suggestion_at` datetime NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),

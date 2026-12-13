@@ -238,7 +238,7 @@ include __DIR__ . '/includes/header.php';
 .auth-panel-brand h2 { transition: opacity .2s ease, transform .2s ease; }
 .auth-panel-brand .brand-sub { transition: opacity .2s ease; }
 .auth-panel-brand .auth-perks-container { transition: opacity .25s ease; }
-.mobile-auth-header { display: none; }
+
 #workerDocumentNotice { margin: -.25rem 0 1rem; color: var(--text-secondary); font-size: .875rem; }
 #registrationError a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
 
@@ -274,36 +274,8 @@ include __DIR__ . '/includes/header.php';
   margin-top: 0.75rem;
 }
 
-@media(max-width: 768px) {
-  .mobile-auth-header {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin-bottom: 1rem;
-    text-align: center;
-  }
-}
 @media(max-width: 480px) {
-  #roleSelectorGrid { gap: .75rem; margin-bottom: 1rem; }
-  #roleSelectorGrid .role-select-card {
-    display: grid;
-    grid-template-columns: 2.25rem minmax(0, 1fr);
-    column-gap: .75rem;
-    padding: .75rem;
-    text-align: left;
-  }
-  #roleSelectorGrid .role-icon-box {
-    grid-row: span 2; width: 2.25rem; height: 2.25rem; margin: 0; align-self: center;
-  }
-  #roleSelectorGrid .role-title { margin: 0; }
   .upload-dropzone { padding: 0.875rem 0.75rem; }
-  .auth-form-inner {
-    border: none;
-    box-shadow: none;
-    padding: 1rem 0.25rem;
-    background: transparent;
-  }
-  .auth-panel-form { padding: 1.5rem 0.75rem 2.5rem; }
 }
 </style>
 
@@ -370,15 +342,10 @@ include __DIR__ . '/includes/header.php';
     <div class="auth-form-inner">
 
       <!-- Mobile Top Brand Header -->
-      <div class="mobile-auth-header">
-        <a href="<?= BASE_URL ?>/" style="display:inline-block;margin-bottom:0.75rem">
-          <img src="<?= BASE_URL ?>/assets/uploads/FixitProLogo-removebg-preview.png" alt="FixItPro" style="height:48px;width:auto;object-fit:contain">
-        </a>
-      </div>
 
       <!-- Form title -->
       <div class="auth-header">
-        <h1 id="registerHeading" style="font-size:1.5rem;font-weight:800;margin-bottom:0.25rem;letter-spacing:-0.02em"><?= $selectedRole === 'worker' ? 'Create Worker Account' : 'Create Your Account' ?></h1>
+        <h1 id="registerHeading"><?= $selectedRole === 'worker' ? 'Create a worker account' : 'Create a customer account' ?></h1>
         <p style="color:var(--text-secondary);font-size:0.925rem;margin:0">Choose an account type to get started. You’ll verify your email after submitting the form.</p>
       </div>
 
@@ -405,16 +372,16 @@ include __DIR__ . '/includes/header.php';
           <input class="role-choice" type="radio" name="role" value="customer" form="registerForm" aria-label="Customer — I need a service" <?= $selectedRole === 'customer' ? 'checked' : '' ?> required onchange="selectAccountRole(this.value)">
           <div class="role-check-badge"><?= svgIcon('checkmark', 12) ?></div>
           <div class="role-icon-box"><?= svgIcon('user', 22) ?></div>
-          <div class="role-title">I Need a Service</div>
-          <div class="role-desc">Book skilled worker</div>
+          <div class="role-title">Customer</div>
+          <div class="role-desc">Hire a local worker</div>
         </label>
 
         <label class="role-select-card <?= $selectedRole === 'worker' ? 'active' : '' ?>" id="cardRoleWorker">
           <input class="role-choice" type="radio" name="role" value="worker" form="registerForm" aria-label="Worker — I offer services" <?= $selectedRole === 'worker' ? 'checked' : '' ?> required onchange="selectAccountRole(this.value)">
           <div class="role-check-badge"><?= svgIcon('checkmark', 12) ?></div>
           <div class="role-icon-box"><?= svgIcon('wrench', 22) ?></div>
-          <div class="role-title">I Offer Services</div>
-          <div class="role-desc">Earn as a skilled worker</div>
+          <div class="role-title">Worker</div>
+          <div class="role-desc">Offer your services</div>
         </label>
       </fieldset>
 
@@ -664,6 +631,7 @@ include __DIR__ . '/includes/header.php';
       </form>
 
       <!-- ── Social Login & Sign In Link ── -->
+      <?php if (GOOGLE_OAUTH_ENABLED): ?>
       <div id="customerGoogleOption">
       <div class="auth-divider">
         <hr style="flex:1;border:none;border-top:1px solid var(--border)">
@@ -677,6 +645,7 @@ include __DIR__ . '/includes/header.php';
       </a>
       </div>
 
+      <?php endif; ?>
       <p class="text-center auth-switch">
         Already have an account? <a href="<?= BASE_URL ?>/login.php" style="font-weight:700">Sign in &rarr;</a>
       </p>
@@ -713,8 +682,9 @@ function selectAccountRole(role) {
   const perksWorker = document.getElementById('brandPerksWorker');
 
   roleInputs.forEach(input => { input.checked = input.value === role; });
-  document.getElementById('registerHeading').textContent = role === 'worker' ? 'Create Worker Account' : 'Create Your Account';
-  document.querySelector('#customerGoogleOption .btn-google').lastChild.textContent = role === 'worker' ? ' Sign in with Google (existing account)' : ' Sign in with Google';
+  document.getElementById('registerHeading').textContent = role === 'worker' ? 'Create a worker account' : 'Create a customer account';
+  const googleButton = document.querySelector('#customerGoogleOption .btn-google');
+  if (googleButton) googleButton.lastChild.textContent = role === 'worker' ? ' Sign in with Google (existing account)' : ' Sign in with Google';
   typeInput.disabled = role !== 'worker';
   typeInput.required = role === 'worker';
   document.querySelectorAll('#workerFields input[type=file]').forEach(input => { input.disabled = role !== 'worker' || input.closest('[hidden]') !== null; });
