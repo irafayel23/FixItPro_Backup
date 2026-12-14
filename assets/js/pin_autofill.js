@@ -3,9 +3,55 @@
 
     const DEFAULT_DEBOUNCE_MS = 350;
     const FETCH_TIMEOUT_MS = 12000;
+    const LOCATION_RETRY_MS = 10000;
+    const PRECISE_LOCATION_METERS = 100;
 
-    // One user-initiated fix. Never let a late GPS result replace a newer pin or edit.
-    async function locate(button, isCurrent, apply, report) {
+    function hasCoordinates(coords) {
+        return Number.isFinite(coords?.latitude) && Math.abs(coords.latitude) <= 90
+            && Number.isFinite(coords?.longitude) && Math.abs(coords.longitude) <= 180;
+    }
+
+    function accuracyOf(coords) {
+        return Number.isFinite(coords?.accuracy) && coords.accuracy >= 0 ? coords.accuracy : Infinity;
+    }
+
+    function improveLocation(initial, isCurrent, inServiceArea, geolocation) {
+        return new Promise(resolve => {
+            let best = initial;
+            let watchId;
+            let finished = false;
+            function finish() {
+                if (finished) return;
+                finished = true;
+                clearTimeout(deadline);
+                if (watchId !== undefined) geolocation.clearWatch(watchId);
+                resolve(best);
+            }
+            function onPosition({coords}) {
+                if (finished || !isCurrent()) { finish(); return; }
+                if (!hasCoordinates(coords)) return;
+                if (!hasCoordinates(best) || accuracyOf(coords) <= accuracyOf(best)) best = coords;
+                if (accuracyOf(best) <= PRECISE_LOCATION_METERS
+                    && inServiceArea(best.latitude, best.longitude)) finish();
+            }
+            const deadline = setTimeout(finish, LOCATION_RETRY_MS);
+            const options = {enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_RETRY_MS};
+            function onError(error) {
+                if (error?.code === 1 || watchId === undefined) finish();
+            }
+            try {
+                if (geolocation.watchPosition && geolocation.clearWatch) {
+                    watchId = geolocation.watchPosition(onPosition, onError, options);
+                    if (finished) geolocation.clearWatch(watchId);
+                } else {
+                    geolocation.getCurrentPosition(position => { onPosition(position); finish(); }, finish, options);
+                }
+            } catch { finish(); }
+        });
+    }
+
+    // Only request location after a click. Ignore results after the user changes the pin or address.
+    async function locate(button, isCurrent, apply, report, inServiceArea) {
         if (button.disabled) return;
         if (window.isSecureContext === false || !navigator.geolocation?.getCurrentPosition) {
             report('Open FixItPro over HTTPS in your browser, or tap the map to place the pin.');
@@ -21,7 +67,7 @@
                 navigator.geolocation.getCurrentPosition(
                     pos => { clearTimeout(timeout); resolve(pos.coords); },
                     err => { clearTimeout(timeout); reject(err); },
-                    {enableHighAccuracy: high, timeout: high ? 12000 : 7000, maximumAge: high ? 0 : 30000}
+                    {enableHighAccuracy: high, timeout: high ? 12000 : 7000, maximumAge: high || inServiceArea ? 0 : 30000}
                 );
             } catch (error) { clearTimeout(timeout); reject(error); }
         });
@@ -32,6 +78,12 @@
                 if (![2, 3].includes(error?.code) || !isCurrent()) throw error;
                 button.textContent = 'Retrying location…';
                 coords = await fix(false);
+            }
+            if (inServiceArea && isCurrent() && (!hasCoordinates(coords)
+                || !inServiceArea(coords.latitude, coords.longitude)
+                || accuracyOf(coords) > PRECISE_LOCATION_METERS)) {
+                button.textContent = 'Improving location…';
+                coords = await improveLocation(coords, isCurrent, inServiceArea, navigator.geolocation);
             }
         } catch (error) {
             if (isCurrent()) report(error?.code === 1 || error?.name === 'SecurityError'
@@ -44,11 +96,11 @@
             button.removeAttribute('aria-busy');
         }
         if (!isCurrent()) return;
-        if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) {
+        if (!hasCoordinates(coords)) {
             report('No valid location received. Tap the map to place the pin.');
             return;
         }
-        apply(coords.latitude, coords.longitude, coords.accuracy);
+        apply(coords.latitude, coords.longitude, accuracyOf(coords));
     }
     function normalizeBarangay(value) {
         return String(value || '')

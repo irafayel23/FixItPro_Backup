@@ -545,7 +545,7 @@ $preferredStartTimes = AppointmentValidator::preferredStartTimes($pdo);
             <h3 class="guided-pin-heading" style="margin:0;">Service Destination Pin</h3>
             <button type="button" id="btnExpandDestMap" class="btn btn-ghost btn-sm map-expand-toggle" aria-expanded="false">Expand Map</button>
           </div>
-          <p id="destinationMapHelp" class="guided-field-hint" style="margin:0 0 .6rem;">Tap the map to set the pin. With a keyboard, focus the map, use arrow keys to move it, then choose Place pin at map center. For someone else, use the recipient's location.</p>
+          <p id="destinationMapHelp" class="guided-field-hint" style="margin:0 0 .6rem;">Check that the pin marks the exact service address. The blue circle shows how accurate your device location is. For someone else, use the recipient’s address. To place the pin with a keyboard, focus the map, move with the arrow keys and choose Place pin at map center.</p>
           <div id="step3DestMap" aria-label="Service destination map" aria-describedby="destinationMapHelp"></div>
           <small id="step2PinAutofillStatus" class="guided-field-hint" role="status" aria-live="polite" style="display:block;margin-top:.45rem;"></small>
           <button type="button" id="placeDestinationPin" class="btn btn-ghost btn-sm" style="margin-top:.6rem;">Place pin at map center</button>

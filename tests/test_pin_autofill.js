@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {setTimeout: delay} = require('node:timers/promises');
 
-function locationFixture(getCurrentPosition) {
+function locationFixture(getCurrentPosition, watch = {}) {
     const window = {};
-    const navigator = {geolocation:{getCurrentPosition}};
+    const navigator = {geolocation:{getCurrentPosition,...watch}};
     vm.runInNewContext(fs.readFileSync(require.resolve('../assets/js/pin_autofill.js'), 'utf8'),
         {window, navigator, setTimeout, clearTimeout});
     const button = {
@@ -14,9 +14,40 @@ function locationFixture(getCurrentPosition) {
         replaceChildren(...items) { this.textContent = items.join(''); }
     };
     const results = [];
-    return {button, results, run: (current = () => true) =>
-        window.FixItPinAutofill.locate(button, current, (...coords) => results.push(coords), msg => results.push(msg))};
+    return {button, results, run: (current = () => true, inServiceArea) =>
+        window.FixItPinAutofill.locate(button, current, (...coords) => results.push(coords), msg => results.push(msg), inServiceArea)};
 }
+
+test('a coarse outside reading retries with fresh GPS and can resolve inside Bacolod', async () => {
+    const {contains} = require('../assets/js/service_area.js');
+    const polygon = JSON.parse(fs.readFileSync(require.resolve('../assets/data/bacolod-boundary.geojson'), 'utf8'))
+        .features[0].geometry.coordinates[0].map(([lng, lat]) => [lat, lng]);
+    const cleared = [];
+    const f = locationFixture(ok => ok({coords:{latitude:10.736,longitude:122.971,accuracy:3900}}), {
+        watchPosition(ok, fail, options) {
+            assert.equal(options.enableHighAccuracy,true);
+            assert.equal(options.maximumAge,0);
+            queueMicrotask(() => ok({coords:{latitude:10.68068,longitude:122.96273,accuracy:24}}));
+            return 12;
+        },
+        clearWatch(id) { cleared.push(id); }
+    });
+    await f.run(undefined, (lat, lng) => contains(lat, lng, polygon));
+    assert.deepEqual(f.results,[[10.68068,122.96273,24]]);
+    assert.deepEqual(cleared,[12]);
+});
+
+test('an imprecise inside reading also requests a better fix without discarding it if retry is unavailable', async () => {
+    const modes = [];
+    const f = locationFixture((ok, fail, options) => {
+        modes.push(options.maximumAge);
+        if (modes.length === 1) ok({coords:{latitude:10.6765,longitude:122.9509,accuracy:500}});
+        else fail({code:2});
+    });
+    await f.run(undefined, () => true);
+    assert.deepEqual(modes,[0,0]);
+    assert.deepEqual(f.results,[[10.6765,122.9509,500]]);
+});
 
 test('GPS timeout retries once and returns the device coordinates', async () => {
     const modes = [];

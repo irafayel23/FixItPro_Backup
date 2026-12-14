@@ -149,6 +149,14 @@ window.FixItDiscoveryMount = function () {
     const locationGroup = makeGroup('unified-location', 'Work location', [addressSection, landmarkSection, destinationSection]);
     const locationActions = document.createElement('div');
     locationActions.className = 'unified-location-actions';
+    const locationStatus = document.createElement('p');
+    locationStatus.className = 'guided-field-hint';
+    locationStatus.setAttribute('role', 'status');
+    locationStatus.hidden = true;
+    const reportLocation = message => {
+        locationStatus.textContent = message;
+        locationStatus.hidden = !message;
+    };
     const locationButton = (label, onClick) => {
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'btn btn-ghost btn-sm';
@@ -157,8 +165,15 @@ window.FixItDiscoveryMount = function () {
         return button;
     };
     let pinVersion = 0;
+    let locationAccuracy = null;
+    const clearLocationAccuracy = () => {
+        locationAccuracy?.remove();
+        locationAccuracy = null;
+    };
     const applyDestinationPin = (lat, lng, confirmed, shouldAutofill = false) => {
         pinVersion++;
+        clearLocationAccuracy();
+        reportLocation('');
         destPinAutofill?.cancel();
         const latField = document.getElementById('step2LatInput');
         const lngField = document.getElementById('step2LngInput');
@@ -187,6 +202,8 @@ window.FixItDiscoveryMount = function () {
     savedButton.disabled = form.dataset.hasSavedPin !== '1';
     locationButton('Enter another address', () => {
         pinVersion++;
+        clearLocationAccuracy();
+        reportLocation('');
         document.getElementById('step2PinAutofillStatus').textContent = '';
         ['step2Barangay', 'step2Street', 'step2Landmark'].forEach(id => { document.getElementById(id).value = ''; });
         window.FixItPinAutofill?.syncSelectDisplay?.(document.getElementById('step2Barangay'));
@@ -202,20 +219,34 @@ window.FixItDiscoveryMount = function () {
     });
     const currentButton = locationButton('Use current location', () => {
         const version = pinVersion;
-        const feedback = document.getElementById('step2PinAutofillStatus');
-        const report = message => { feedback.textContent = message; };
+        const showLocationOnMap = (lat, lng, accuracy) => {
+            if (!destMap) return;
+            destMap.setView([lat, lng], accuracy > 100 ? 15 : 17);
+            if (Number.isFinite(accuracy) && accuracy > 0) {
+                locationAccuracy = L.circle([lat, lng], {
+                    radius: accuracy, interactive: false, color: '#0284c7', weight: 1, fillOpacity: 0.1
+                }).addTo(destMap);
+            }
+        };
+        reportLocation('');
         window.FixItPinAutofill.locate(currentButton, () => active && version === pinVersion, (lat, lng, accuracy) => {
+            clearLocationAccuracy();
             if (!isInBacolod(lat, lng)) {
-                report('Location appears outside Bacolod City. Tap the map to select a service address in the city.');
+                reportLocation('Your device reported a point outside the Bacolod service area. If you’re in Bacolod, turn on Precise Location and try again, or tap your address on the map.');
+                return;
+            }
+            if (accuracy > 300) {
+                showLocationOnMap(lat, lng, accuracy);
+                reportLocation('Your device gave an approximate location. The blue circle shows the reported area. Turn on Precise Location and try again, or tap your exact address on the map.');
                 return;
             }
             applyDestinationPin(lat.toFixed(6), lng.toFixed(6), false, true);
-            destMap?.setView([lat, lng], accuracy > 200 ? 14 : 17);
-            document.getElementById('step3DestMap')?.scrollIntoView({block: 'center'});
-        }, report);
+            showLocationOnMap(lat, lng, accuracy);
+            reportLocation('Location found. Check the address and confirm the pin below.');
+        }, reportLocation, isInBacolod);
     });
     locationGroup.insertBefore(locationActions, addressSection);
-    locationActions.after(document.getElementById('step2PinAutofillStatus'));
+    locationActions.after(locationStatus, document.getElementById('step2PinAutofillStatus'));
     const specificDateField = document.getElementById('discoveryDateInput')?.closest('.filter-item-wrap');
     const specificTimeField = document.getElementById('discoverySlotInput')?.closest('.filter-item-wrap');
     makeGroup('unified-schedule', 'Preferred schedule', [scheduleSection, specificDateField, specificTimeField]);
